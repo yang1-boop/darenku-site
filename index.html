@@ -118,6 +118,16 @@ code{background:var(--panel-soft);border-radius:5px;padding:1px 5px;font-size:12
 .dup-item .new{color:#c96b7f;font-weight:600}
 .dup-item .old{color:var(--muted)}
 .dup-item .score{color:var(--brand-deep);font-size:12px;margin-top:2px}
+.cat-pop{position:fixed;top:64px;right:20px;width:min(440px,calc(100vw - 32px));
+  background:#fff;border:1px solid var(--line);border-radius:var(--radius);
+  box-shadow:0 12px 40px rgba(74,63,86,.2);padding:16px;z-index:75}
+.cat-list{display:flex;flex-direction:column;gap:6px;margin-top:10px;max-height:320px;overflow:auto}
+.cat-item{display:flex;align-items:center;justify-content:space-between;gap:8px;
+  border:1px solid var(--line);border-radius:10px;padding:7px 10px;background:#fff}
+.cat-item .cname{font-weight:600}
+.cat-item .cfixed{font-size:11px;color:var(--muted)}
+.cat-item button{min-height:30px;padding:4px 10px;font-size:12px}
+@media(max-width:620px){.cat-pop{top:56px;right:16px;left:16px;width:auto}}
 </style>
 <!--
   达人库工作台 · 云端版（Supabase）
@@ -137,6 +147,7 @@ code{background:var(--panel-soft);border-radius:5px;padding:1px 5px;font-size:12
     </div>
     <div class="top-actions">
       <button id="btnImport" class="primary" aria-expanded="false">添加名单</button>
+      <button id="btnCats">分类管理</button>
       <button id="btnExport">导出 JSON 备份</button>
       <button id="btnRestore">恢复文件初始数据</button>
       <button id="btnClear" class="danger">清空本地数据</button>
@@ -158,12 +169,7 @@ code{background:var(--panel-soft);border-radius:5px;padding:1px 5px;font-size:12
     </div>
   </section>
 
-  <div class="grid" id="board">
-    <section class="cat" data-cat="重点合作"><div class="cat-head"><span class="cat-title">重点合作</span><span class="cat-count" data-count-for="重点合作">0</span></div><div class="cards" data-cards-for="重点合作"></div></section>
-    <section class="cat" data-cat="新合作"><div class="cat-head"><span class="cat-title">新合作</span><span class="cat-count" data-count-for="新合作">0</span></div><div class="cards" data-cards-for="新合作"></div></section>
-    <section class="cat" data-cat="持续沟通"><div class="cat-head"><span class="cat-title">持续沟通</span><span class="cat-count" data-count-for="持续沟通">0</span></div><div class="cards" data-cards-for="持续沟通"></div></section>
-    <section class="cat" data-cat="低质达人"><div class="cat-head"><span class="cat-title">低质达人</span><span class="cat-count" data-count-for="低质达人">0</span></div><div class="cards" data-cards-for="低质达人"></div></section>
-  </div>
+  <div class="grid" id="board"></div>
 
 </div>
 
@@ -195,6 +201,18 @@ code{background:var(--panel-soft);border-radius:5px;padding:1px 5px;font-size:12
     <button id="btnDupCancel">取消导入</button>
     <button id="btnDupConfirm" class="danger">仍要导入</button>
   </div>
+</div>
+
+<div class="cat-pop" id="catPop" hidden>
+  <div class="panel-head"><div><h2>分类管理</h2>
+    <div class="muted small">默认四类不可删除；自定义分类可删除</div></div>
+    <button id="btnCatClose" aria-label="关闭">关闭</button></div>
+  <div class="top-actions" style="margin-bottom:4px">
+    <input type="text" id="newCatName" placeholder="输入新分类名称" style="flex:1;min-width:160px">
+    <button id="btnCatAdd" class="primary">新建分类</button>
+  </div>
+  <div id="catList" class="cat-list"></div>
+  <div class="hint">删除分类后，属于该分类的条目会变为「未归类」，名单数据不会丢失。</div>
 </div>
 
 <div class="tip" id="tip" role="tooltip"></div>
@@ -250,11 +268,13 @@ const BLOGGER_DATA = [];
 /* ============ 常量 ============ */
 const STORAGE_KEY = "wb_darenku_v1";
 const DEADLINE_DAYS = 14;
-const CATS = ["重点合作", "新合作", "持续沟通", "低质达人"];
+const DEFAULT_CATS = ["重点合作", "新合作", "持续沟通", "低质达人"];
+const CATS_KEY = "wb_darenku_cats_v1";
+const CAT_CONFIG_ID = "__cats_config__";
 const STATUSES = ["待补充", "未成功合作", "寄样中", "等待反评", "已返评"];
 const ACTIVE_STATUSES = ["寄样中", "等待反评"];
 
-const state = { data: [], selectedId: null };
+const state = { data: [], cats: DEFAULT_CATS.slice(), selectedId: null };
 let cloudSig = "";
 const $ = id => document.getElementById(id);
 
@@ -276,7 +296,7 @@ function statusClass(s){
   return "g";
 }
 function normStatus(s){ return STATUSES.indexOf(s) >= 0 ? s : "待补充"; }
-function normCat(s){ return CATS.indexOf(s) >= 0 ? s : "待补充"; }
+function normCat(s){ return state.cats.indexOf(s) >= 0 ? s : "待补充"; }
 
 function computeDays(sampleDate){
   if (!sampleDate || sampleDate === "待补充") return null;
@@ -328,6 +348,13 @@ function normalizeItem(raw, idx){
 /* ============ 本地存储 ============ */
 function loadLocal(){
   try {
+    const catRaw = localStorage.getItem(CATS_KEY);
+    if (catRaw !== null){
+      const cs = JSON.parse(catRaw);
+      if (Array.isArray(cs) && cs.length) state.cats = cs;
+    }
+  } catch(e){ /* 忽略，用默认分类 */ }
+  try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw !== null){
       const arr = JSON.parse(raw);
@@ -337,8 +364,21 @@ function loadLocal(){
   state.data = clone(BLOGGER_DATA).map(normalizeItem);
 }
 function saveLocal(){
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.data)); }
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state.data));
+    localStorage.setItem(CATS_KEY, JSON.stringify(state.cats));
+  }
   catch(e){ alert("本地保存失败，请导出 JSON 备份：" + e.message); }
+}
+function catsToRow(){
+  return { id: CAT_CONFIG_ID, platforms: state.cats.slice(), field: "", category: "__config__", status: "", sample_date: "", memo: {} };
+}
+function splitRows(rows){
+  const catsRow = rows.find(r => r && r.id === CAT_CONFIG_ID);
+  if (catsRow && Array.isArray(catsRow.platforms) && catsRow.platforms.length){
+    state.cats = catsRow.platforms.slice();
+  }
+  return rows.filter(r => !r || r.id !== CAT_CONFIG_ID);
 }
 
 /* ============ 云端同步 ============ */
@@ -401,7 +441,8 @@ async function initData(){
       await persist();
       return;
     }
-    state.data = rows.map(fromRow).map(normalizeItem);
+    const dataRows = splitRows(rows);
+    state.data = dataRows.map(fromRow).map(normalizeItem);
     saveLocal();
     refreshAll();
     setSync("ok", "已同步");
@@ -420,6 +461,7 @@ async function persist(){
     const del = await fetch(cloudUrl(), { method:"DELETE", headers: cloudHeaders() });
     if (!del.ok) throw new Error("DELETE " + del.status);
     const rows = state.data.map(toRow);
+    rows.push(catsToRow());
     if (rows.length){
       const post = await fetch(cloudUrl(), {
         method: "POST",
@@ -450,7 +492,8 @@ async function pull(){
     const sig = JSON.stringify(rows);
     if (sig === cloudSig) return;
     cloudSig = sig;
-    state.data = rows.map(fromRow).map(normalizeItem);
+    const dataRows = splitRows(rows);
+    state.data = dataRows.map(fromRow).map(normalizeItem);
     saveLocal();
     refreshAll();
     setSync("ok", "已同步");
@@ -469,8 +512,7 @@ function renderMaster(){
   box.innerHTML = "";
   $("masterEmpty").hidden = state.data.length > 0;
   state.data.forEach((item, idx) => {
-    const unassigned = (item.category !== "重点合作" && item.category !== "新合作" &&
-      item.category !== "持续沟通" && item.category !== "低质达人");
+    const unassigned = state.cats.indexOf(item.category) < 0;
     const row = document.createElement("div");
     row.className = "row" + (unassigned ? " unassigned" : "");
     row.innerHTML =
@@ -480,7 +522,7 @@ function renderMaster(){
       '<div><label>领域</label><input data-edit="field" data-idx="' + idx + '" value="' + esc(item.field) + '"></div>' +
       '<div><label>分类</label><select data-edit="category" data-idx="' + idx + '">' +
         '<option value="待补充"' + (unassigned ? " selected" : "") + '>未归类</option>' +
-        CATS.map(c => '<option value="' + c + '"' + (item.category === c ? " selected" : "") + '>' + c + '</option>').join("") +
+        state.cats.map(c => '<option value="' + c + '"' + (item.category === c ? " selected" : "") + '>' + c + '</option>').join("") +
       '</select></div>' +
       '<div><label>状态</label><select data-edit="status" data-idx="' + idx + '">' +
         STATUSES.map(s => '<option value="' + s + '"' + (item.status === s ? " selected" : "") + '>' + s + '</option>').join("") +
@@ -518,8 +560,18 @@ function renderCategory(cat){
     holder.appendChild(card);
   });
 }
-function renderAllCategories(){ CATS.forEach(renderCategory); }
-function refreshAll(){ renderSummary(); renderMaster(); renderAllCategories(); }
+function renderAllCategories(){
+  const board = $("board");
+  board.innerHTML = state.cats.map(c =>
+    '<section class="cat" data-cat="' + esc(c) + '">' +
+      '<div class="cat-head"><span class="cat-title">' + esc(c) + '</span>' +
+      '<span class="cat-count" data-count-for="' + esc(c) + '">0</span></div>' +
+      '<div class="cards" data-cards-for="' + esc(c) + '"></div>' +
+    '</section>'
+  ).join("");
+  state.cats.forEach(renderCategory);
+}
+function refreshAll(){ renderSummary(); renderMaster(); renderAllCategories(); renderCatList(); }
 
 /* ============ 浮层 ============ */
 function showTip(html, x, y){
@@ -654,6 +706,44 @@ function findDups(newArr, oldArr){
   });
   return out;
 }
+function renderCatList(){
+  const box = $("catList");
+  if (!box) return;
+  box.innerHTML = state.cats.map((c, i) => {
+    const fixed = DEFAULT_CATS.indexOf(c) >= 0;
+    return '<div class="cat-item"><span class="cname">' + esc(c) + '</span>' +
+      (fixed ? '<span class="cfixed">默认</span>' :
+        '<button data-cat-del="' + i + '" class="danger">删除</button>') +
+      '</div>';
+  }).join("");
+}
+function setCatPop(open){
+  $("catPop").hidden = !open;
+  if (open) renderCatList();
+}
+function addCategory(){
+  const el = $("newCatName");
+  const name = (el.value || "").trim();
+  if (!name){ alert("请输入分类名称"); return; }
+  if (state.cats.indexOf(name) >= 0){ alert("这个分类已经存在"); return; }
+  state.cats.push(name);
+  el.value = "";
+  renderCatList();
+  persist();
+}
+function removeCategory(idx){
+  const name = state.cats[idx];
+  if (!name || DEFAULT_CATS.indexOf(name) >= 0) return;
+  const affected = state.data.filter(it => it.category === name).length;
+  const msg = affected ? '删除分类「' + name + '」后，' + affected + ' 条名单会变为「未归类」。确定删除？' :
+    '确定删除分类「' + name + '」？';
+  if (!confirm(msg)) return;
+  state.cats.splice(idx, 1);
+  state.data.forEach(it => { if (it.category === name) it.category = "待补充"; });
+  renderCatList();
+  persist();
+}
+
 let pendingImport = null;
 function doImport(arr){
   state.data = arr.concat(state.data);
@@ -678,6 +768,10 @@ function addParsedWithCheck(arr){
 
 /* ============ 导入导出 ============ */
 function addParsed(arr){
+  arr.forEach(raw => {
+    const c = raw && (raw.category || raw.cat) ? String(raw.category || raw.cat).trim() : "";
+    if (c && c !== "待补充" && state.cats.indexOf(c) < 0) state.cats.push(c);
+  });
   const list = arr.map((raw, i) => normalizeItem(raw, i));
   addParsedWithCheck(list);
 }
@@ -809,6 +903,15 @@ function bindEvents(){
     const arr = pendingImport;
     pendingImport = null; $("dupPop").hidden = true;
     if (arr) doImport(arr);
+  });
+
+  $("btnCats").addEventListener("click", function(){ setCatPop($("catPop").hidden); });
+  $("btnCatClose").addEventListener("click", function(){ setCatPop(false); });
+  $("btnCatAdd").addEventListener("click", addCategory);
+  $("newCatName").addEventListener("keydown", function(e){ if (e.key === "Enter") addCategory(); });
+  $("catList").addEventListener("click", function(e){
+    const b = e.target.closest("[data-cat-del]");
+    if (b) removeCategory(parseInt(b.getAttribute("data-cat-del"), 10));
   });
 
   $("masterRows").addEventListener("change", function(e){
