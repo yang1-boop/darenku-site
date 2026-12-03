@@ -110,6 +110,14 @@ code{background:var(--panel-soft);border-radius:5px;padding:1px 5px;font-size:12
 .sync-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green);margin-right:4px;vertical-align:1px}
 .sync-dot.off{background:var(--yellow)}
 .sync-dot.busy{background:var(--brand)}
+.import-status{font-size:12px;color:var(--brand-deep);margin:8px 0;min-height:18px;line-height:1.5}
+.dup-pop{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:min(560px,calc(100vw - 32px));
+  background:#fff;border:1px solid var(--line);border-radius:var(--radius);box-shadow:0 12px 40px rgba(74,63,86,.25);
+  padding:18px;z-index:85;max-height:80vh;overflow:auto}
+.dup-item{border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:8px;background:#fff9f0}
+.dup-item .new{color:#c96b7f;font-weight:600}
+.dup-item .old{color:var(--muted)}
+.dup-item .score{color:var(--brand-deep);font-size:12px;margin-top:2px}
 </style>
 <!--
   达人库工作台 · 云端版（Supabase）
@@ -117,6 +125,8 @@ code{background:var(--panel-soft);border-radius:5px;padding:1px 5px;font-size:12
   未填入时自动退化为纯本地 localStorage 模式。
   数据结构见 BLOGGER_DATA；所有"待补充"均为占位，需人工录入。
 -->
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 </head>
 <body>
 <div class="wrap">
@@ -161,13 +171,30 @@ code{background:var(--panel-soft);border-radius:5px;padding:1px 5px;font-size:12
   <div class="panel-head"><div><h2>添加名单</h2>
     <div class="muted small">新名单插到最前，不覆盖已有名单</div></div>
     <button id="btnImportClose" aria-label="关闭">关闭</button></div>
-  <div class="top-actions" style="margin-bottom:10px">
+  <div class="top-actions" style="margin-bottom:8px">
     <input type="file" id="fileInput" accept=".json,.txt,.csv" style="display:none">
-    <button id="btnFile">选择文件导入</button>
+    <input type="file" id="excelInput" accept=".xlsx,.xls" style="display:none">
+    <input type="file" id="imageInput" accept="image/*" style="display:none">
+    <button id="btnFile">文本 / CSV</button>
+    <button id="btnExcel">Excel 表格</button>
+    <button id="btnImage">截图识别</button>
+  </div>
+  <div id="importStatus" class="import-status"></div>
+  <textarea id="pasteBox" placeholder="每行一位博主，字段顺序：平台 | 领域 | 分类 | 状态 | 寄样日期 | 合作时间 | 合作书目 | 合作情况&#10;示例占位：待补充 | 待补充 | 待补充 | 待补充 |  | 待补充 | 待补充 | 待补充&#10;平台多个用 / 分隔，如：小红书 / 抖音；留空即不填写，不视为真实数据"></textarea>
+  <div class="hint">Excel / 截图导入后会先填到上方文本框，请核对后再点「添加名单」。分类可填：重点合作 / 新合作 / 持续沟通 / 低质达人；状态可填：未成功合作 / 寄样中 / 等待反评 / 已返评。</div>
+  <div class="top-actions" style="margin-top:10px;justify-content:flex-end">
     <button id="btnPasteAppend" class="primary">添加名单</button>
   </div>
-  <textarea id="pasteBox" placeholder="每行一位博主，字段顺序：平台 | 领域 | 分类 | 状态 | 寄样日期 | 合作时间 | 合作书目 | 合作情况&#10;示例占位：待补充 | 待补充 | 待补充 | 待补充 |  | 待补充 | 待补充 | 待补充&#10;平台多个用 / 分隔，如：小红书 / 抖音；留空即不填写，不视为真实数据"></textarea>
-  <div class="hint">粘贴内容也可直接是文件顶部同结构的 JSON 数组。分类可填：重点合作 / 新合作 / 持续沟通 / 低质达人；状态可填：未成功合作 / 寄样中 / 等待反评 / 已返评。</div>
+</div>
+
+<div class="dup-pop" id="dupPop" hidden>
+  <div class="panel-head"><div><h2>检测到疑似重复</h2>
+    <div class="muted small">下列新条目与已有名单相似，请确认是否仍要导入</div></div></div>
+  <div id="dupList"></div>
+  <div class="modal-foot">
+    <button id="btnDupCancel">取消导入</button>
+    <button id="btnDupConfirm" class="danger">仍要导入</button>
+  </div>
 </div>
 
 <div class="tip" id="tip" role="tooltip"></div>
@@ -536,13 +563,123 @@ function saveMemo(){
   persist();
 }
 
+/* ============ Excel / OCR / 查重 工具 ============ */
+function setImportStatus(t){ const el = $("importStatus"); if (el) el.textContent = t || ""; }
+
+function readExcel(file){
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = e => {
+      try {
+        const wb = XLSX.read(new Uint8Array(e.target.result), { type: "array" });
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" });
+        resolve(rows);
+      } catch(err){ reject(err); }
+    };
+    r.onerror = () => reject(new Error("文件读取失败"));
+    r.readAsArrayBuffer(file);
+  });
+}
+function excelToText(rows){
+  if (!rows || !rows.length) return "";
+  const headers = rows[0].map(x => String(x == null ? "" : x).trim());
+  const keys = ["平台", "领域", "分类", "状态", "寄样日期", "合作时间", "合作书目", "合作情况"];
+  const headerHits = keys.filter(k => headers.some(h => h === k || h.indexOf(k) >= 0)).length;
+  const hasHeader = headerHits >= 2;
+  let order = [0,1,2,3,4,5,6,7];
+  let dataRows = rows;
+  if (hasHeader){
+    order = keys.map(k => {
+      const idx = headers.findIndex(h => h.indexOf(k) >= 0);
+      return idx >= 0 ? idx : -1;
+    });
+    dataRows = rows.slice(1);
+  }
+  return dataRows.map(row => {
+    const cells = order.map(i => (i >= 0 && row[i] != null) ? String(row[i]).trim() : "");
+    while (cells.length && !cells[cells.length - 1]) cells.pop();
+    return cells.join(" | ");
+  }).filter(line => line.replace(/[\s|]/g, "") !== "").join("\n");
+}
+function ocrToText(text){
+  return String(text || "").split(/\r?\n/).map(l => l.trim()).filter(Boolean)
+    .map(l => l.split(/[\t]+|\s{2,}/).map(x => x.trim()).filter(Boolean).join(" | "))
+    .join("\n");
+}
+
+function isPlaceholder(v){ return v == null || v === "" || v === "待补充"; }
+function normStr(v){ return String(v == null ? "" : v).replace(/\s+/g, "").toLowerCase(); }
+function strSim(a, b){
+  a = normStr(a); b = normStr(b);
+  if (!a || !b) return 0;
+  if (a === b) return 1;
+  if (a.indexOf(b) >= 0 || b.indexOf(a) >= 0) return 0.8;
+  const m = a.length, n = b.length;
+  const dp = [];
+  for (let i = 0; i <= m; i++) dp.push(new Array(n + 1).fill(0));
+  for (let i = 0; i <= m; i++) dp[i][0] = i;
+  for (let j = 0; j <= n; j++) dp[0][j] = j;
+  for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++)
+    dp[i][j] = Math.min(dp[i-1][j] + 1, dp[i][j-1] + 1, dp[i-1][j-1] + (a[i-1] === b[j-1] ? 0 : 1));
+  return 1 - dp[m][n] / Math.max(m, n);
+}
+function platsOf(it){
+  const p = it && it.platforms ? it.platforms : [];
+  return p.filter(x => !isPlaceholder(x));
+}
+function dupScore(n, o){
+  let s = 0;
+  if (!isPlaceholder(n.id) && !isPlaceholder(o.id) && normStr(n.id) === normStr(o.id)) s += 40;
+  const np = platsOf(n), op = platsOf(o);
+  if (np.length && op.length){
+    let hit = 0;
+    np.forEach(x => { if (op.some(y => strSim(x, y) >= 0.8)) hit++; });
+    s += 35 * (hit / Math.max(np.length, op.length));
+  }
+  const nf = n.memo && n.memo.book !== "待补充" ? n.memo.book : n.field;
+  const of_ = o.memo && o.memo.book !== "待补充" ? o.memo.book : o.field;
+  if (!isPlaceholder(nf) && !isPlaceholder(of_)) s += 25 * strSim(nf, of_);
+  return s;
+}
+function findDups(newArr, oldArr){
+  const out = [];
+  newArr.forEach((n, i) => {
+    let best = null, bestS = 0;
+    oldArr.forEach(o => {
+      const sc = dupScore(n, o);
+      if (sc > bestS){ bestS = sc; best = o; }
+    });
+    if (best && bestS >= 60) out.push({ n: n, o: best, score: bestS });
+  });
+  return out;
+}
+let pendingImport = null;
+function doImport(arr){
+  state.data = arr.concat(state.data);
+  $("pasteBox").value = "";
+  setImportStatus("");
+  setImportPop(false);
+  persist();
+}
+function addParsedWithCheck(arr){
+  const dups = findDups(arr, state.data);
+  if (!dups.length){ doImport(arr); return; }
+  pendingImport = arr;
+  $("dupList").innerHTML = dups.map(d =>
+    '<div class="dup-item">' +
+      '<div class="new">新：' + esc(d.n.id) + ' ｜ ' + esc(plats(d.n)) + ' ｜ ' + esc(d.n.field) + '</div>' +
+      '<div class="old">已存在：' + esc(d.o.id) + ' ｜ ' + esc(plats(d.o)) + ' ｜ ' + esc(d.o.field) + '</div>' +
+      '<div class="score">相似度 ' + Math.round(d.score) + '%，请核对是否重复录入</div>' +
+    '</div>'
+  ).join("");
+  $("dupPop").hidden = false;
+}
+
 /* ============ 导入导出 ============ */
 function addParsed(arr){
   const list = arr.map((raw, i) => normalizeItem(raw, i));
-  state.data = list.concat(state.data);
-  $("pasteBox").value = "";
-  setImportPop(false);
-  persist();
+  addParsedWithCheck(list);
 }
 function parseInput(text){
   const t = text.trim();
@@ -623,6 +760,55 @@ function bindEvents(){
     const arr = parseInput($("pasteBox").value);
     if (!arr.length){ alert("请先在文本框粘贴名单"); return; }
     addParsed(arr);
+  });
+
+  $("btnExcel").addEventListener("click", () => $("excelInput").click());
+  $("excelInput").addEventListener("change", async function(e){
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    if (typeof XLSX === "undefined"){ alert("Excel 解析库未加载，请检查网络后重试"); e.target.value = ""; return; }
+    setImportStatus("正在读取 Excel…");
+    try {
+      const rows = await readExcel(f);
+      const text = excelToText(rows);
+      if (!text){ alert("Excel 里没有读到内容"); }
+      else {
+        const cur = $("pasteBox").value.trim();
+        $("pasteBox").value = text + (cur ? "\n" + cur : "");
+        setImportStatus("已读取 Excel，请核对下方文本后点「添加名单」");
+      }
+    } catch(err){ alert("Excel 读取失败：" + err.message); }
+    e.target.value = "";
+  });
+
+  $("btnImage").addEventListener("click", () => $("imageInput").click());
+  $("imageInput").addEventListener("change", async function(e){
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    if (typeof Tesseract === "undefined"){ alert("识别库未加载，请检查网络后重试"); e.target.value = ""; return; }
+    setImportStatus("正在加载中文识别包，首次可能需要几十秒，请稍候…");
+    try {
+      const res = await Tesseract.recognize(f, "chi_sim", {
+        logger: m => { if (m.status === "recognizing text") setImportStatus("识别中 " + Math.round(m.progress * 100) + "%"); }
+      });
+      const text = ocrToText(res.data.text);
+      if (!text){ alert("没有识别到文字"); setImportStatus(""); }
+      else {
+        const cur = $("pasteBox").value.trim();
+        $("pasteBox").value = text + (cur ? "\n" + cur : "");
+        setImportStatus("识别完成，请核对文字与分隔符后点「添加名单」");
+      }
+    } catch(err){ alert("识别失败：" + err.message); setImportStatus(""); }
+    e.target.value = "";
+  });
+
+  $("btnDupCancel").addEventListener("click", function(){
+    pendingImport = null; $("dupPop").hidden = true;
+  });
+  $("btnDupConfirm").addEventListener("click", function(){
+    const arr = pendingImport;
+    pendingImport = null; $("dupPop").hidden = true;
+    if (arr) doImport(arr);
   });
 
   $("masterRows").addEventListener("change", function(e){
