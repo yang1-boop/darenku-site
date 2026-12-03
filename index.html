@@ -61,6 +61,8 @@ label{display:block;font-size:12px;color:var(--muted);margin:0 0 4px}
 .cat-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
 .cat-title{font-weight:600;font-size:15px;color:var(--brand-deep)}
 .cat-count{font-size:12px;color:var(--muted);background:var(--panel-soft);border-radius:999px;padding:2px 9px}
+.cat-search{width:100%;min-height:34px;padding:6px 9px;font-size:13px;margin:8px 0 2px}
+.cat-search.result-none{border-color:#f2d6dd;background:#fff8fa}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:7px}
 .card{position:relative;border-radius:10px;border:1px solid var(--line);border-left-width:4px;
   min-height:60px;padding:7px 8px;cursor:pointer;background:#faf7fb;display:flex;flex-direction:column;gap:2px;
@@ -166,7 +168,7 @@ code{background:var(--panel-soft);border-radius:5px;padding:1px 5px;font-size:12
     <div id="masterMore" class="hint" hidden></div>
     <div id="masterEmpty" class="empty" hidden>总名单为空：请点右上角「添加名单」导入（当前无任何真实博主数据）</div>
     <div class="legend">
-      <span><i style="background:#a49bab"></i>灰 未成功合作</span>
+      <span><i style="background:#a49bab"></i>灰 无新合作</span>
       <span><i style="background:#6fbf9a"></i>绿 寄样中</span>
       <span><i style="background:#e8899b"></i>红 等待反评</span>
       <span><i style="background:#dfb35e"></i>黄 已返评</span>
@@ -191,7 +193,7 @@ code{background:var(--panel-soft);border-radius:5px;padding:1px 5px;font-size:12
   </div>
   <div id="importStatus" class="import-status"></div>
   <textarea id="pasteBox" placeholder="每行一位博主，字段顺序：平台 | 领域 | 分类 | 状态 | 寄样日期 | 合作时间 | 合作书目 | 合作情况&#10;示例占位：待补充 | 待补充 | 待补充 | 待补充 |  | 待补充 | 待补充 | 待补充&#10;平台多个用 / 分隔，如：小红书 / 抖音；留空即不填写，不视为真实数据"></textarea>
-  <div class="hint">Excel / 截图导入后会先填到上方文本框，请核对后再点「添加名单」。分类可填：重点合作 / 新合作 / 持续沟通 / 低质达人；状态可填：未成功合作 / 寄样中 / 等待反评 / 已返评。</div>
+  <div class="hint">Excel / 截图导入后会先填到上方文本框，请核对后再点「添加名单」。分类可填：重点合作 / 新合作 / 持续沟通 / 低质达人；状态可填：无新合作 / 寄样中 / 等待反评 / 已返评。</div>
   <div class="top-actions" style="margin-top:10px;justify-content:flex-end">
     <button id="btnPasteAppend" class="primary">添加名单</button>
   </div>
@@ -228,7 +230,7 @@ code{background:var(--panel-soft);border-radius:5px;padding:1px 5px;font-size:12
     <div class="field"><label for="memoStatus">状态（决定卡片颜色）</label>
       <select id="memoStatus">
         <option value="待补充">待补充（需人工录入）</option>
-        <option value="未成功合作">未成功合作（灰）</option>
+        <option value="无新合作">无新合作（灰）</option>
         <option value="寄样中">寄样中（绿）</option>
         <option value="等待反评">等待反评（红）</option>
         <option value="已返评">已返评（黄）</option>
@@ -275,7 +277,7 @@ const DEADLINE_DAYS = 14;
 const DEFAULT_CATS = ["重点合作", "新合作", "持续沟通", "低质达人"];
 const CATS_KEY = "wb_darenku_cats_v1";
 const CAT_CONFIG_ID = "__cats_config__";
-const STATUSES = ["待补充", "未成功合作", "寄样中", "等待反评", "已返评"];
+const STATUSES = ["待补充", "无新合作", "寄样中", "等待反评", "已返评"];
 const ACTIVE_STATUSES = ["寄样中", "等待反评"];
 
 const state = { data: [], cats: DEFAULT_CATS.slice(), selectedId: null };
@@ -284,6 +286,7 @@ let masterExpanded = false;
 const MASTER_LIMIT = 8;
 const CARD_LIMIT = 12;
 const catExpanded = {};
+const catQuery = {};
 const $ = id => document.getElementById(id);
 
 function esc(v){
@@ -303,7 +306,10 @@ function statusClass(s){
   if (s === "已返评") return "y";
   return "g";
 }
-function normStatus(s){ return STATUSES.indexOf(s) >= 0 ? s : "待补充"; }
+function normStatus(s){
+  if (s === "未成功合作") return "无新合作";
+  return STATUSES.indexOf(s) >= 0 ? s : "待补充";
+}
 function normCat(s){ return state.cats.indexOf(s) >= 0 ? s : "待补充"; }
 
 function computeDays(sampleDate){
@@ -564,17 +570,40 @@ function renderMaster(){
   more.hidden = !collapsed;
   if (collapsed) more.textContent = "当前显示前 " + MASTER_LIMIT + " 条，共 " + total + " 条。点右上角「展开全部」查看全部。";
 }
+function matchQuery(item, q){
+  if (!q) return true;
+  const ql = String(q).trim().toLowerCase();
+  if (!ql) return true;
+  const fields = [plats(item), item.field || "", item.id || ""].map(x => String(x).toLowerCase());
+  for (const f of fields){
+    if (!f) continue;
+    if (f.indexOf(ql) >= 0) return true;
+    const chars = ql.split("");
+    if (chars.length >= 2 && chars.every(ch => f.indexOf(ch) >= 0)) return true;
+    if (strSim(f, ql) >= 0.5) return true;
+  }
+  return false;
+}
 function renderCategory(cat){
   const holder = document.querySelector('[data-cards-for="' + cat + '"]');
   if (!holder) return;
   holder.innerHTML = "";
-  const list = state.data.filter(it => it.category === cat);
+  const all = state.data.filter(it => it.category === cat);
+  const q = catQuery[cat] || "";
+  const list = q ? all.filter(it => matchQuery(it, q)) : all;
   const counter = document.querySelector('[data-count-for="' + cat + '"]');
-  if (counter) counter.textContent = list.length;
-  if (!list.length){
+  if (counter) counter.textContent = q ? (list.length + " / " + all.length) : all.length;
+  if (!all.length){
     const e = document.createElement("div");
     e.className = "empty";
     e.textContent = "暂无博主（待人工导入并归类）";
+    holder.appendChild(e);
+    return;
+  }
+  if (!list.length){
+    const e = document.createElement("div");
+    e.className = "empty";
+    e.textContent = "没有匹配「" + q + "」的账号";
     holder.appendChild(e);
     return;
   }
@@ -614,6 +643,8 @@ function renderAllCategories(){
     '<section class="cat" data-cat="' + esc(c) + '">' +
       '<div class="cat-head"><span class="cat-title">' + esc(c) + '</span>' +
       '<span class="cat-count" data-count-for="' + esc(c) + '">0</span></div>' +
+      '<input class="cat-search" type="search" data-cat-search="' + esc(c) + '" ' +
+        'placeholder="搜索账号 / 分类" value="' + esc(catQuery[c] || "") + '">' +
       '<div class="cards" data-cards-for="' + esc(c) + '"></div>' +
     '</section>'
   ).join("");
@@ -1043,6 +1074,13 @@ function bindEvents(){
   $("btnToggleMaster").addEventListener("click", function(){
     masterExpanded = !masterExpanded;
     renderMaster();
+  });
+  $("board").addEventListener("input", function(e){
+    const s = e.target.closest("[data-cat-search]");
+    if (!s) return;
+    const cname = s.getAttribute("data-cat-search");
+    catQuery[cname] = s.value;
+    renderCategory(cname);
   });
 
   $("board").addEventListener("click", function(e){
