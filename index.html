@@ -77,8 +77,10 @@ label{display:block;font-size:12px;color:var(--muted);margin:0 0 4px}
   background:#e5484d;border:2px solid #fff;box-shadow:0 0 0 1px #e5484d;cursor:help;z-index:2}
 .empty{color:var(--muted);font-size:13px;padding:18px 4px;text-align:center;border:1px dashed var(--line);border-radius:12px}
 .rows{display:flex;flex-direction:column;gap:8px}
-.row{display:grid;grid-template-columns:88px minmax(140px,1.2fr) minmax(100px,1fr) 132px 132px 96px;
+.row{display:grid;grid-template-columns:88px minmax(140px,1.2fr) minmax(100px,1fr) 132px 132px 164px;
   gap:8px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px}
+.row-btns{display:flex;gap:6px}
+.row-btns button{min-height:36px;padding:6px 9px;font-size:12px}
 @media(max-width:900px){.row{grid-template-columns:1fr 1fr}.row>*{min-width:0}}
 .row .rid{font-weight:600;font-size:12px;color:var(--muted)}
 .row.unassigned{background:#fdf5e6;border-left:4px solid var(--yellow)}
@@ -158,8 +160,10 @@ code{background:var(--panel-soft);border-radius:5px;padding:1px 5px;font-size:12
     <div class="panel-head">
       <div><h2>总名单<span id="masterCount" class="badge">0</span></h2>
         <div class="muted small">未归类的条目只出现在总名单，不进入四类区块</div></div>
+      <button id="btnToggleMaster" hidden>展开全部</button>
     </div>
     <div class="rows" id="masterRows"></div>
+    <div id="masterMore" class="hint" hidden></div>
     <div id="masterEmpty" class="empty" hidden>总名单为空：请点右上角「添加名单」导入（当前无任何真实博主数据）</div>
     <div class="legend">
       <span><i style="background:#a49bab"></i>灰 未成功合作</span>
@@ -276,6 +280,8 @@ const ACTIVE_STATUSES = ["寄样中", "等待反评"];
 
 const state = { data: [], cats: DEFAULT_CATS.slice(), selectedId: null };
 let cloudSig = "";
+let masterExpanded = false;
+const MASTER_LIMIT = 8;
 const $ = id => document.getElementById(id);
 
 function esc(v){
@@ -507,11 +513,21 @@ function renderSummary(){
   $("totalCount").textContent = state.data.length;
   $("masterCount").textContent = state.data.length;
 }
+function deleteItem(idx){
+  const item = state.data[idx];
+  if (!item) return;
+  if (!confirm("确定删除「" + item.id + "」吗？\n该条目会从总名单和云端同步删除，不可恢复。")) return;
+  state.data.splice(idx, 1);
+  persist();
+}
 function renderMaster(){
   const box = $("masterRows");
   box.innerHTML = "";
-  $("masterEmpty").hidden = state.data.length > 0;
-  state.data.forEach((item, idx) => {
+  const total = state.data.length;
+  $("masterEmpty").hidden = total > 0;
+  const shown = masterExpanded ? state.data : state.data.slice(0, MASTER_LIMIT);
+  shown.forEach(item => {
+    const idx = state.data.indexOf(item);
     const unassigned = state.cats.indexOf(item.category) < 0;
     const row = document.createElement("div");
     row.className = "row" + (unassigned ? " unassigned" : "");
@@ -527,9 +543,19 @@ function renderMaster(){
       '<div><label>状态</label><select data-edit="status" data-idx="' + idx + '">' +
         STATUSES.map(s => '<option value="' + s + '"' + (item.status === s ? " selected" : "") + '>' + s + '</option>').join("") +
       '</select></div>' +
-      '<div><label>备忘</label><button data-memo-idx="' + idx + '">编辑</button></div>';
+      '<div><label>操作</label><div class="row-btns">' +
+        '<button data-memo-idx="' + idx + '">编辑</button>' +
+        '<button data-del-idx="' + idx + '" class="danger">删除</button>' +
+      '</div></div>';
     box.appendChild(row);
   });
+  const toggle = $("btnToggleMaster");
+  const more = $("masterMore");
+  const collapsed = !masterExpanded && total > MASTER_LIMIT;
+  toggle.hidden = total <= MASTER_LIMIT;
+  toggle.textContent = masterExpanded ? "收起" : "展开全部（共 " + total + " 条）";
+  more.hidden = !collapsed;
+  if (collapsed) more.textContent = "当前显示前 " + MASTER_LIMIT + " 条，共 " + total + " 条。点右上角「展开全部」查看全部。";
 }
 function renderCategory(cat){
   const holder = document.querySelector('[data-cards-for="' + cat + '"]');
@@ -935,7 +961,13 @@ function bindEvents(){
   });
   $("masterRows").addEventListener("click", function(e){
     const b = e.target.closest("[data-memo-idx]");
-    if (b) openMemo(parseInt(b.getAttribute("data-memo-idx"), 10));
+    if (b){ openMemo(parseInt(b.getAttribute("data-memo-idx"), 10)); return; }
+    const d = e.target.closest("[data-del-idx]");
+    if (d) deleteItem(parseInt(d.getAttribute("data-del-idx"), 10));
+  });
+  $("btnToggleMaster").addEventListener("click", function(){
+    masterExpanded = !masterExpanded;
+    renderMaster();
   });
 
   $("board").addEventListener("click", function(e){
