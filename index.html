@@ -61,14 +61,15 @@ label{display:block;font-size:12px;color:var(--muted);margin:0 0 4px}
 .cat-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
 .cat-title{font-weight:600;font-size:15px;color:var(--brand-deep)}
 .cat-count{font-size:12px;color:var(--muted);background:var(--panel-soft);border-radius:999px;padding:2px 9px}
-.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px}
-.card{position:relative;border-radius:14px;border:1px solid var(--line);border-left-width:5px;
-  min-height:112px;padding:10px;cursor:pointer;background:#faf7fb;display:flex;flex-direction:column;gap:4px;
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:7px}
+.card{position:relative;border-radius:10px;border:1px solid var(--line);border-left-width:4px;
+  min-height:60px;padding:7px 8px;cursor:pointer;background:#faf7fb;display:flex;flex-direction:column;gap:2px;
   transition:transform .15s,box-shadow .15s}
 .card:hover{transform:translateY(-2px);box-shadow:0 6px 20px rgba(139,107,171,.16)}
-.card .cid{font-size:12px;color:var(--muted);font-weight:600}
-.card .cplat{font-size:13px;font-weight:600;line-height:1.4;word-break:break-all}
-.card .cfield{font-size:12px;color:var(--muted);margin-top:auto}
+.card .cid{display:none}
+.card .cplat{font-size:12px;font-weight:600;line-height:1.35;word-break:break-all}
+.card .cfield{font-size:11px;color:var(--muted);margin-top:auto}
+.cat-expand{grid-column:1/-1;min-height:32px;padding:5px 10px;font-size:12px}
 .card.g{background:#f4f1f5;border-left-color:var(--gray)}
 .card.gr{background:#eaf7f1;border-left-color:var(--green)}
 .card.r{background:#fdeef2;border-left-color:var(--red)}
@@ -281,6 +282,8 @@ const state = { data: [], cats: DEFAULT_CATS.slice(), selectedId: null };
 let cloudSig = "";
 let masterExpanded = false;
 const MASTER_LIMIT = 8;
+const CARD_LIMIT = 12;
+const catExpanded = {};
 const $ = id => document.getElementById(id);
 
 function esc(v){
@@ -524,7 +527,12 @@ function renderMaster(){
   box.innerHTML = "";
   const total = state.data.length;
   $("masterEmpty").hidden = total > 0;
-  const shown = masterExpanded ? state.data : state.data.slice(0, MASTER_LIMIT);
+  const sorted = state.data.slice().sort((a, b) => {
+    const ua = state.cats.indexOf(a.category) < 0 ? 0 : 1;
+    const ub = state.cats.indexOf(b.category) < 0 ? 0 : 1;
+    return ua - ub;
+  });
+  const shown = masterExpanded ? sorted : sorted.slice(0, MASTER_LIMIT);
   shown.forEach(item => {
     const idx = state.data.indexOf(item);
     const unassigned = state.cats.indexOf(item.category) < 0;
@@ -570,20 +578,35 @@ function renderCategory(cat){
     holder.appendChild(e);
     return;
   }
-  list.forEach(item => {
+  const expanded = !!catExpanded[cat];
+  const shown = expanded ? list : list.slice(0, CARD_LIMIT);
+  shown.forEach(item => {
     const idx = state.data.indexOf(item);
     const rem = getReminder(item);
     const card = document.createElement("div");
     card.className = "card " + statusClass(item.status);
     card.setAttribute("tabindex", "0");
     card.setAttribute("data-card-idx", idx);
+    card.title = "账号：" + plats(item) + " ｜ 分类：" + (item.field || "待补充");
     card.innerHTML =
-      '<div class="cid">' + esc(item.id) + '</div>' +
       '<div class="cplat">' + esc(plats(item)) + '</div>' +
       '<div class="cfield">' + esc(item.field || "待补充") + '</div>' +
       (rem.show ? '<div class="dot" data-dot-idx="' + idx + '" title=""></div>' : '');
     holder.appendChild(card);
   });
+  if (!expanded && list.length > CARD_LIMIT){
+    const btn = document.createElement("button");
+    btn.className = "cat-expand";
+    btn.setAttribute("data-cat-expand", cat);
+    btn.textContent = "展开全部（共 " + list.length + " 个）";
+    holder.appendChild(btn);
+  } else if (expanded && list.length > CARD_LIMIT){
+    const btn = document.createElement("button");
+    btn.className = "cat-expand";
+    btn.setAttribute("data-cat-expand", cat);
+    btn.textContent = "收起";
+    holder.appendChild(btn);
+  }
 }
 function renderAllCategories(){
   const board = $("board");
@@ -1024,6 +1047,13 @@ function bindEvents(){
 
   $("board").addEventListener("click", function(e){
     if (e.target.closest("[data-dot-idx]")) return;
+    const ex = e.target.closest("[data-cat-expand]");
+    if (ex){
+      const cname = ex.getAttribute("data-cat-expand");
+      catExpanded[cname] = !catExpanded[cname];
+      renderCategory(cname);
+      return;
+    }
     const c = e.target.closest("[data-card-idx]");
     if (c) openMemo(parseInt(c.getAttribute("data-card-idx"), 10));
   });
