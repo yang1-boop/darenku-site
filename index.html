@@ -129,21 +129,42 @@ code{background:var(--panel-soft);border-radius:5px;padding:1px 5px;font-size:12
 .dup-item .new{color:#c96b7f;font-weight:600}
 .dup-item .old{color:var(--muted)}
 .dup-item .score{color:var(--brand-deep);font-size:12px;margin-top:2px}
-.cat-pop{position:fixed;top:64px;right:20px;width:min(440px,calc(100vw - 32px));
+.cat-pop{position:fixed;top:64px;right:20px;width:min(820px,calc(100vw - 32px));max-height:82vh;overflow:auto;
   background:#fff;border:1px solid var(--line);border-radius:var(--radius);
-  box-shadow:0 12px 40px rgba(74,63,86,.2);padding:16px;z-index:75}
-.cat-list{display:flex;flex-direction:column;gap:6px;margin-top:10px;max-height:320px;overflow:auto}
-.cat-item{display:flex;align-items:center;justify-content:space-between;gap:8px;
-  border:1px solid var(--line);border-radius:10px;padding:7px 10px;background:#fff}
-.cat-item .cname{font-weight:600}
+  box-shadow:0 12px 40px rgba(74,63,86,.2);padding:14px 16px;z-index:75}
+.cfg-section{display:grid;grid-template-columns:142px minmax(0,1fr);gap:12px;align-items:start;
+  padding:10px 0;border-bottom:1px solid var(--line)}
+.cfg-section:last-child{border-bottom:0;padding-bottom:2px}
+.cfg-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding-top:4px}
+.cfg-head h3{margin:0;font-size:14px;color:var(--brand-deep)}
+.cfg-head button{min-height:28px;padding:3px 10px;font-size:12px;border-radius:999px}
+.cat-list{display:grid;gap:8px;margin-top:0;align-content:start}
+.cat-list.cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.cat-list.cols-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.cat-item{display:flex;align-items:center;gap:6px;min-width:0;min-height:38px;padding:5px 7px;
+  border:1px solid var(--line);border-radius:12px;background:var(--panel-soft);
+  cursor:grab;touch-action:none;user-select:none;transition:opacity .12s,box-shadow .12s}
+.cat-item.dragging{opacity:.45;cursor:grabbing;box-shadow:0 6px 18px rgba(139,107,171,.18)}
+.cat-item.drag-over{outline:2px solid var(--brand);outline-offset:1px}
+.cat-item .cname{flex:1;min-width:0;font-weight:600;font-size:13px;color:var(--brand-deep);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:text}
 .cat-item .cfixed{font-size:11px;color:var(--muted)}
-.cat-item button{min-height:30px;padding:4px 10px;font-size:12px}
+.cat-item button,.cat-item select{min-height:26px;padding:2px 7px;font-size:11px;border-radius:8px}
+.cat-item select{width:62px;flex:0 0 auto}
 .plat-chips{display:flex;flex-wrap:wrap;gap:6px}
 .plat-chip{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:999px;
   padding:5px 10px;font-size:12px;background:#fff;cursor:pointer;user-select:none}
 .plat-chip.on{background:var(--brand-soft);border-color:var(--brand);color:var(--brand-deep)}
 .plat-chip input{width:auto;min-height:0;margin:0;accent-color:var(--brand)}
-@media(max-width:620px){.cat-pop{top:56px;right:16px;left:16px;width:auto}}
+@media(max-width:760px){.cat-pop{top:56px;right:12px;left:12px;width:auto;padding:12px}
+  .cfg-section{grid-template-columns:1fr;gap:8px}.cfg-head{padding-top:0}}
+.dlg-back{position:fixed;inset:0;background:rgba(74,63,86,.28);z-index:94}
+.dlg-box{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:min(460px,calc(100vw - 32px));
+  background:#fff;border:1px solid var(--line);border-radius:var(--radius);
+  box-shadow:0 16px 50px rgba(74,63,86,.28);padding:18px;z-index:95;max-height:84vh;overflow:auto}
+.dlg-msg{font-size:13px;line-height:1.75;color:var(--muted);white-space:pre-wrap;margin:8px 0 4px}
+.dlg-opt{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);margin-top:12px}
+.dlg-opt input{width:auto;min-height:0;margin:0;accent-color:var(--brand)}
 .quick-pop{position:fixed;top:64px;right:20px;width:min(360px,calc(100vw - 32px));
   background:#fff;border:1px solid var(--line);border-radius:var(--radius);
   box-shadow:0 12px 40px rgba(74,63,86,.2);padding:16px;z-index:76}
@@ -197,7 +218,7 @@ code{background:var(--panel-soft);border-radius:5px;padding:1px 5px;font-size:12
 
 <div class="import-pop" id="importPop" hidden>
   <div class="panel-head"><div><h2>添加名单</h2>
-    <div class="muted small">新名单插到最前，不覆盖已有名单</div></div>
+  </div>
     <button id="btnImportClose" aria-label="关闭">关闭</button></div>
   <div class="top-actions" style="margin-bottom:8px">
     <input type="file" id="fileInput" accept=".json,.txt,.csv" style="display:none">
@@ -209,7 +230,6 @@ code{background:var(--panel-soft);border-radius:5px;padding:1px 5px;font-size:12
   </div>
   <div id="importStatus" class="import-status"></div>
   <textarea id="pasteBox" placeholder="每行一位博主，字段顺序：达人 | 领域 | 分类 | 状态 | 寄样日期 | 合作时间 | 合作书目 | 合作情况&#10;示例占位：待补充 | 待补充 | 待补充 | 待补充 |  | 待补充 | 待补充 | 待补充&#10;第一列填达人姓名/账号（如：顿然读书）；平台请在编辑弹窗的「所在平台」里勾选"></textarea>
-  <div class="hint">Excel / 截图导入后会先填到上方文本框，请核对后再点「添加名单」。分类可填：重点合作 / 新合作 / 持续沟通 / 低质达人；状态可填：无新合作 / 寄样中 / 等待反评 / 已返评。</div>
   <div class="top-actions" style="margin-top:10px;justify-content:flex-end">
     <button id="btnPasteAppend" class="primary">添加名单</button>
   </div>
@@ -225,31 +245,33 @@ code{background:var(--panel-soft);border-radius:5px;padding:1px 5px;font-size:12
   </div>
 </div>
 
+<div class="dlg-back" id="dlgBack" hidden></div>
+<div class="dlg-box" id="dlgBox" hidden>
+  <div class="panel-head"><div><h2 id="dlgTitle">请确认</h2></div>
+    <button id="dlgX" aria-label="关闭">关闭</button></div>
+  <div id="dlgMsg" class="dlg-msg"></div>
+  <label class="dlg-opt" id="dlgNoMoreWrap" hidden><input type="checkbox" id="dlgNoMore">不再提示</label>
+  <div class="modal-foot">
+    <button id="dlgCancel">取消</button>
+    <button id="dlgOk" class="danger">确认删除</button>
+  </div>
+</div>
+
 <div class="cat-pop" id="catPop" hidden>
-  <div class="panel-head"><div><h2>分类 / 状态 / 平台</h2>
-    <div class="muted small">分类、状态与平台配置会同步到其他设备</div></div>
+  <div class="panel-head"><div><h2>分类 / 状态 / 平台</h2></div>
     <button id="btnCatClose" aria-label="关闭">关闭</button></div>
-  <h3>分类</h3>
-  <div class="top-actions" style="margin-bottom:4px">
-    <input type="text" id="newCatName" placeholder="输入新分类名称" style="flex:1;min-width:160px">
-    <button id="btnCatAdd" class="primary">新建分类</button>
+  <div class="cfg-section">
+    <div class="cfg-head"><h3>分类</h3><button id="btnCatAdd" class="primary">新增分类</button></div>
+    <div id="catList" class="cat-list cols-2" data-kind="cat"></div>
   </div>
-  <div id="catList" class="cat-list"></div>
-  <div class="hint">每个分类都可「改名」或「删除」；删除需二次确认，属于该分类的条目会变为「未归类」，名单数据不会丢失。</div>
-  <h3 style="margin-top:14px">状态</h3>
-  <div class="top-actions" style="margin-bottom:4px">
-    <input type="text" id="newStatusName" placeholder="输入新状态名称" style="flex:1;min-width:160px">
-    <button id="btnStatusAdd" class="primary">新建状态</button>
+  <div class="cfg-section">
+    <div class="cfg-head"><h3>状态</h3><button id="btnStatusAdd" class="primary">新增状态</button></div>
+    <div id="statusList" class="cat-list cols-2" data-kind="status"></div>
   </div>
-  <div id="statusList" class="cat-list"></div>
-  <div class="hint">每个状态都可改颜色、「改名」或「删除」；删除需二次确认，使用该状态的条目会转到其他状态。红点提醒跟随「寄样中 / 等待反评」状态，改名后仍生效。</div>
-  <h3 style="margin-top:14px">平台</h3>
-  <div class="top-actions" style="margin-bottom:4px">
-    <input type="text" id="newPlatName" placeholder="输入新平台名称" style="flex:1;min-width:160px">
-    <button id="btnPlatAdd" class="primary">新建平台</button>
+  <div class="cfg-section">
+    <div class="cfg-head"><h3>平台</h3><button id="btnPlatAdd" class="primary">新增平台</button></div>
+    <div id="platList" class="cat-list cols-3" data-kind="plat"></div>
   </div>
-  <div id="platList" class="cat-list"></div>
-  <div class="hint">每个平台都可「改名」「上移 / 下移」排序或「删除」；删除需二次确认，只会从候选和名单的平台字段里移除，不影响达人名单本身。</div>
 </div>
 
 <div class="quick-pop" id="quickPop" hidden>
@@ -616,6 +638,7 @@ async function persist(){
 async function pull(){
   if (!CLOUD_ON || document.hidden) return;
   if ($("mask") && $("mask").classList.contains("on")) return;
+  if ($("dlgBox") && !$("dlgBox").hidden) return;
   if ($("importPop") && !$("importPop").hidden) return;
   try {
     const res = await fetch(cloudUrl("?select=*"), {
@@ -645,10 +668,49 @@ function renderSummary(){
   $("totalCount").textContent = state.data.length;
   $("masterCount").textContent = state.data.length;
 }
-function deleteItem(idx){
+const NOMORE_PREFIX = "wb_darenku_nomore_";
+let dlgResolve = null;
+let dlgKey = "";
+function askConfirm(opts){
+  const o = opts || {};
+  const key = o.key || "";
+  if (dlgResolve) finishDlg(false);
+  if (key){
+    try { if (localStorage.getItem(NOMORE_PREFIX + key) === "1") return Promise.resolve(true); } catch(e){}
+  }
+  return new Promise(function(resolve){
+    dlgResolve = resolve;
+    dlgKey = key;
+    $("dlgTitle").textContent = o.title || "请确认";
+    $("dlgMsg").textContent = o.message || "";
+    $("dlgOk").textContent = o.okText || "确认删除";
+    $("dlgNoMoreWrap").hidden = !key;
+    $("dlgNoMore").checked = false;
+    $("dlgBack").hidden = false;
+    $("dlgBox").hidden = false;
+  });
+}
+function finishDlg(ok){
+  if (ok && dlgKey && !$("dlgNoMoreWrap").hidden && $("dlgNoMore").checked){
+    try { localStorage.setItem(NOMORE_PREFIX + dlgKey, "1"); } catch(e){}
+  }
+  $("dlgBack").hidden = true;
+  $("dlgBox").hidden = true;
+  const r = dlgResolve;
+  dlgResolve = null;
+  dlgKey = "";
+  if (r) r(!!ok);
+}
+async function deleteItem(idx){
   const item = state.data[idx];
   if (!item) return;
-  if (!confirm("确定删除「" + item.id + "」吗？\n该条目会从总名单和云端同步删除，不可恢复。")) return;
+  const ok = await askConfirm({
+    key: "item",
+    title: "删除达人",
+    message: "确定删除「" + item.id + "」吗？\n该条目会从总名单和云端同步删除，不可恢复。",
+    okText: "确认删除"
+  });
+  if (!ok) return;
   state.data.splice(idx, 1);
   persist();
 }
@@ -684,16 +746,16 @@ function findDuplicateGroups(){
   });
   return Object.keys(groups).map(k => groups[k]).filter(g => g.length > 1);
 }
-function dedup(){
+async function dedup(){
   const groups = findDuplicateGroups();
   if (!groups.length){ alert("没有发现重复的达人名"); return; }
   const removeCount = groups.reduce((n, g) => n + (g.length - 1), 0);
   const sample = groups.slice(0, 8).map(g => acct(state.data[g[0]]) + "（" + g.length + " 条）").join("、");
-  const msg = '【去重确认】发现 ' + groups.length + ' 个达人名重复，共 ' + removeCount +
+  const msg = '发现 ' + groups.length + ' 个达人名重复，共 ' + removeCount +
     ' 条多余记录。\n\n例如：' + sample + (groups.length > 8 ? " 等" : "") +
-    '\n\n规则：每个达人名只保留信息最全的一条（合并其他条目的备注/分类等信息），其余删除。\n此操作会同步到另一台设备，不可恢复。确定继续？';
-  if (!confirm(msg)) return;
-  if (!confirm("请再次确认：真的要删除这 " + removeCount + " 条重复记录吗？")) return;
+    '\n\n每个达人名只保留信息最全的一条（合并其他条目的备注/分类等信息），其余删除。\n此操作会同步到另一台设备，不可恢复。';
+  const ok = await askConfirm({ key:"dedup", title:"一键去重", message:msg, okText:"确认去重" });
+  if (!ok) return;
   const dropIdx = new Set();
   groups.forEach(g => {
     let keep = g[0];
@@ -896,22 +958,33 @@ function applyQuickCat(cat){
   closeQuick();
   persist();
 }
-function quickRemoveFromCat(){
+async function quickRemoveFromCat(){
   if (quickIdx === null || !state.data[quickIdx]) return;
   const it = state.data[quickIdx];
   const name = acct(it) || it.id;
   if (state.cats.indexOf(it.category) < 0){ alert("「" + name + "」当前就是未归类"); return; }
-  if (!confirm("【移出类目】把「" + name + "」从「" + it.category + "」移出，变为未归类吗？\n名单数据会保留，只是不再属于这个类目。")) return;
+  const ok = await askConfirm({
+    key:"quickOut",
+    title:"移出类目",
+    message:"把「" + name + "」从「" + it.category + "」移出，变为未归类吗？\n名单数据会保留，只是不再属于这个类目。",
+    okText:"确认移出"
+  });
+  if (!ok) return;
   it.category = "待补充";
   closeQuick();
   persist();
 }
-function quickDeleteItem(){
+async function quickDeleteItem(){
   if (quickIdx === null || !state.data[quickIdx]) return;
   const it = state.data[quickIdx];
   const name = acct(it) || it.id;
-  if (!confirm("【删除达人】确定从总名单和云端彻底删除「" + name + "」吗？\n此操作不可恢复，会同步到另一台设备。")) return;
-  if (!confirm("请再次确认：真的要删除「" + name + "」？")) return;
+  const ok = await askConfirm({
+    key:"quickDel",
+    title:"删除达人",
+    message:"确定从总名单和云端彻底删除「" + name + "」吗？\n此操作不可恢复，会同步到另一台设备。",
+    okText:"确认删除"
+  });
+  if (!ok) return;
   state.data.splice(quickIdx, 1);
   closeQuick();
   masterQuery = "";
@@ -1136,28 +1209,30 @@ function findDups(newArr, oldArr){
 function renderCatList(){
   const box = $("catList");
   if (!box) return;
+  box.className = "cat-list cols-2";
+  box.dataset.kind = "cat";
   box.innerHTML = state.cats.map((c, i) =>
-    '<div class="cat-item"><span class="cname">' + esc(c) + '</span>' +
-      '<span style="display:flex;gap:6px;align-items:center">' +
-        '<button data-cat-rename="' + i + '">改名</button>' +
-        '<button data-cat-del="' + i + '" class="danger">删除</button>' +
-      '</span></div>'
+    '<div class="cat-item" data-kind="cat" data-index="' + i + '" title="双击改名，长按拖动排序">' +
+      '<span class="cname">' + esc(c) + '</span>' +
+      '<button data-cat-del="' + i + '" class="danger" title="删除">删除</button>' +
+    '</div>'
   ).join("");
 }
 function renderStatusList(){
   const box = $("statusList");
   if (!box) return;
+  box.className = "cat-list cols-2";
+  box.dataset.kind = "status";
   box.innerHTML = state.statuses.map((s, i) => {
     const color = state.statusColors[s] || "g";
-    const colorSel = '<select data-status-color="' + esc(s) + '" style="min-height:30px;padding:4px 6px;font-size:12px">' +
+    const colorSel = '<select data-status-color="' + esc(s) + '" title="改变颜色">' +
       [["g","灰"],["gr","绿"],["r","红"],["y","黄"]].map(o =>
         '<option value="' + o[0] + '"' + (color === o[0] ? " selected" : "") + '>' + o[1] + '</option>'
       ).join("") + '</select>';
-    return '<div class="cat-item"><span class="cname">' + esc(s) + '</span>' +
-      '<span style="display:flex;gap:6px;align-items:center">' + colorSel +
-        '<button data-status-rename="' + i + '">改名</button>' +
-        '<button data-status-del="' + i + '" class="danger">删除</button>' +
-      '</span></div>';
+    return '<div class="cat-item" data-kind="status" data-index="' + i + '" title="双击改名，长按拖动排序">' +
+      '<span class="cname">' + esc(s) + '</span>' + colorSel +
+      '<button data-status-del="' + i + '" class="danger" title="删除">删除</button>' +
+    '</div>';
   }).join("");
 }
 function refreshMemoSelects(){
@@ -1170,28 +1245,28 @@ function refreshMemoSelects(){
   ).join("");
 }
 function addStatus(){
-  const el = $("newStatusName");
-  const name = (el.value || "").trim();
+  const input = prompt("新状态名称：", "");
+  if (input === null) return;
+  const name = input.trim();
   if (!name){ alert("请输入状态名称"); return; }
   if (state.statuses.indexOf(name) >= 0){ alert("这个状态已经存在"); return; }
   state.statuses.push(name);
   state.statusColors[name] = "g";
-  el.value = "";
   renderStatusList();
   refreshMemoSelects();
   persist();
 }
-function removeStatus(idx){
+async function removeStatus(idx){
   const name = state.statuses[idx];
   if (!name) return;
   if (state.statuses.length <= 1){ alert("至少要保留一个状态，不能全部删除"); return; }
   const affected = state.data.filter(it => it.status === name).length;
   const fallback = state.statuses.find(s => s !== name) || "待补充";
-  const msg = '【二次确认】确定删除状态「' + name + '」吗？\n\n' +
+  const msg = '确定删除状态「' + name + '」吗？\n\n' +
     (affected ? '有 ' + affected + ' 条名单正在使用这个状态，删除后它们的状态会改为「' + fallback + '」。\n\n' : '') +
-    '此操作会同步到另一台设备。删除后请再次确认。';
-  if (!confirm(msg)) return;
-  if (!confirm('请再次确认：真的要删除状态「' + name + '」？')) return;
+    '此操作会同步到另一台设备，不可恢复。';
+  const ok = await askConfirm({ key:"status", title:"删除状态", message:msg, okText:"确认删除" });
+  if (!ok) return;
   state.statuses.splice(idx, 1);
   delete state.statusColors[name];
   const ai = ACTIVE_STATUSES.indexOf(name);
@@ -1227,23 +1302,91 @@ function renameStatus(idx){
 function renderPlatList(){
   const box = $("platList");
   if (!box) return;
+  box.className = "cat-list cols-3";
+  box.dataset.kind = "plat";
   box.innerHTML = state.allPlatforms.map((p, i) =>
-    '<div class="cat-item"><span class="cname">' + esc(p) + '</span>' +
-      '<span style="display:flex;gap:6px;align-items:center">' +
-        '<button data-plat-up="' + i + '"' + (i === 0 ? " disabled" : "") + ' title="上移">↑</button>' +
-        '<button data-plat-down="' + i + '"' + (i === state.allPlatforms.length - 1 ? " disabled" : "") + ' title="下移">↓</button>' +
-        '<button data-plat-rename="' + i + '">改名</button>' +
-        '<button data-plat-del="' + i + '" class="danger">删除</button>' +
-      '</span></div>'
+    '<div class="cat-item" data-kind="plat" data-index="' + i + '" title="双击改名，长按拖动排序">' +
+      '<span class="cname">' + esc(p) + '</span>' +
+      '<button data-plat-del="' + i + '" class="danger" title="删除">删除</button>' +
+    '</div>'
   ).join("");
 }
+
+/* 三个配置区共用：长按拖动排序 + 双击标题改名 */
+let chipDrag = null;
+function clearChipDragListeners(){
+  document.removeEventListener("pointermove", chipDragMove);
+  document.removeEventListener("pointerup", chipDragEnd);
+  document.removeEventListener("pointercancel", chipDragEnd);
+}
+function reorderConfig(kind, from, to){
+  let arr = null;
+  if (kind === "cat") arr = state.cats;
+  else if (kind === "status") arr = state.statuses;
+  else if (kind === "plat") arr = state.allPlatforms;
+  if (!arr || from < 0 || to < 0 || from >= arr.length || to >= arr.length || from === to) return;
+  const moved = arr.splice(from, 1)[0];
+  arr.splice(to, 0, moved);
+  persist();
+}
+function chipDragStart(e){
+  if (e.button !== undefined && e.button !== 0) return;
+  if (e.target.closest("button,select,input,a")) return;
+  const chip = e.target.closest(".cat-item");
+  if (!chip || !$("catPop").contains(chip)) return;
+  const idx = parseInt(chip.getAttribute("data-index"), 10);
+  const kind = chip.getAttribute("data-kind");
+  if (!Number.isInteger(idx) || !kind) return;
+  chipDrag = { kind:kind, from:idx, target:idx, chip:chip, x:e.clientX, y:e.clientY, timer:null, active:false };
+  chipDrag.timer = setTimeout(function(){
+    if (!chipDrag) return;
+    chipDrag.active = true;
+    chipDrag.chip.classList.add("dragging");
+    chipDrag.chip.style.pointerEvents = "none";
+  }, 420);
+  document.addEventListener("pointermove", chipDragMove, { passive:false });
+  document.addEventListener("pointerup", chipDragEnd);
+  document.addEventListener("pointercancel", chipDragEnd);
+}
+function chipDragMove(e){
+  if (!chipDrag) return;
+  if (!chipDrag.active){
+    if (Math.hypot(e.clientX - chipDrag.x, e.clientY - chipDrag.y) > 10){
+      clearTimeout(chipDrag.timer);
+      clearChipDragListeners();
+      chipDrag = null;
+    }
+    return;
+  }
+  e.preventDefault();
+  document.querySelectorAll(".cat-item.drag-over").forEach(n => n.classList.remove("drag-over"));
+  const under = document.elementFromPoint(e.clientX, e.clientY);
+  const target = under && under.closest(".cat-item");
+  if (target && target.getAttribute("data-kind") === chipDrag.kind && target !== chipDrag.chip){
+    target.classList.add("drag-over");
+    chipDrag.target = parseInt(target.getAttribute("data-index"), 10);
+  } else {
+    chipDrag.target = chipDrag.from;
+  }
+}
+function chipDragEnd(){
+  if (!chipDrag) return;
+  const d = chipDrag;
+  clearTimeout(d.timer);
+  clearChipDragListeners();
+  d.chip.classList.remove("dragging");
+  d.chip.style.pointerEvents = "";
+  document.querySelectorAll(".cat-item.drag-over").forEach(n => n.classList.remove("drag-over"));
+  if (d.active && Number.isInteger(d.target) && d.target !== d.from) reorderConfig(d.kind, d.from, d.target);
+  chipDrag = null;
+}
 function addPlat(){
-  const el = $("newPlatName");
-  const name = (el.value || "").trim();
+  const input = prompt("新平台名称：", "");
+  if (input === null) return;
+  const name = input.trim();
   if (!name){ alert("请输入平台名称"); return; }
   if (state.allPlatforms.indexOf(name) >= 0){ alert("这个平台已经存在"); return; }
   state.allPlatforms.push(name);
-  el.value = "";
   renderPlatList();
   persist();
 }
@@ -1264,16 +1407,16 @@ function renamePlat(idx){
   renderPlatList();
   persist();
 }
-function removePlat(idx){
+async function removePlat(idx){
   const name = state.allPlatforms[idx];
   if (!name) return;
   if (state.allPlatforms.length <= 1){ alert("至少要保留一个平台"); return; }
   const affected = state.data.filter(it => Array.isArray(it.platforms) && it.platforms.indexOf(name) >= 0).length;
-  const msg = '【二次确认】确定删除平台「' + name + '」吗？\n\n' +
+  const msg = '确定删除平台「' + name + '」吗？\n\n' +
     (affected ? '有 ' + affected + ' 条名单勾选了这个平台，删除后会从它们的平台字段中移除（名单本身保留）。\n\n' : '') +
-    '此操作会同步到另一台设备。';
-  if (!confirm(msg)) return;
-  if (!confirm('请再次确认：真的要删除平台「' + name + '」？')) return;
+    '此操作会同步到另一台设备，不可恢复。';
+  const ok = await askConfirm({ key:"plat", title:"删除平台", message:msg, okText:"确认删除" });
+  if (!ok) return;
   state.allPlatforms.splice(idx, 1);
   state.data.forEach(it => {
     if (!Array.isArray(it.platforms)) return;
@@ -1298,25 +1441,25 @@ function setCatPop(open){
   if (open){ renderCatList(); renderStatusList(); renderPlatList(); }
 }
 function addCategory(){
-  const el = $("newCatName");
-  const name = (el.value || "").trim();
+  const input = prompt("新分类名称：", "");
+  if (input === null) return;
+  const name = input.trim();
   if (!name){ alert("请输入分类名称"); return; }
   if (state.cats.indexOf(name) >= 0){ alert("这个分类已经存在"); return; }
   state.cats.push(name);
-  el.value = "";
   renderCatList();
   persist();
 }
-function removeCategory(idx){
+async function removeCategory(idx){
   const name = state.cats[idx];
   if (!name) return;
   if (state.cats.length <= 1){ alert("至少要保留一个分类，不能全部删除"); return; }
   const affected = state.data.filter(it => it.category === name).length;
-  const msg = '【二次确认】确定删除分类「' + name + '」吗？\n\n' +
+  const msg = '确定删除分类「' + name + '」吗？\n\n' +
     (affected ? '有 ' + affected + ' 条名单在这个分类下，删除后它们会变为「未归类」（名单数据不会丢失）。\n\n' : '') +
-    '此操作会同步到另一台设备。删除后请再次确认。';
-  if (!confirm(msg)) return;
-  if (!confirm('请再次确认：真的要删除分类「' + name + '」？')) return;
+    '此操作会同步到另一台设备，不可恢复。';
+  const ok = await askConfirm({ key:"cat", title:"删除分类", message:msg, okText:"确认删除" });
+  if (!ok) return;
   state.cats.splice(idx, 1);
   state.data.forEach(it => { if (it.category === name) it.category = "待补充"; });
   renderCatList();
@@ -1426,15 +1569,26 @@ function bindEvents(){
 
   $("btnExport").addEventListener("click", exportJSON);
 
-  $("btnRestore").addEventListener("click", function(){
-    if (!confirm("将用文件顶部的 BLOGGER_DATA 覆盖当前名单（包括云端），确定继续？")) return;
+  $("btnRestore").addEventListener("click", async function(){
+    const ok = await askConfirm({
+      key:"restore",
+      title:"恢复文件初始数据",
+      message:"将用文件顶部的 BLOGGER_DATA 覆盖当前名单（包括云端），不可恢复。确定继续？",
+      okText:"确认恢复"
+    });
+    if (!ok) return;
     state.data = clone(BLOGGER_DATA).map(normalizeItem);
     persist();
   });
 
-  $("btnClear").addEventListener("click", function(){
-    if (!confirm("将清空全部名单（包括云端），此操作不可恢复。建议先导出备份。继续？")) return;
-    if (!confirm("请再次确认：真的要清空全部名单吗？")) return;
+  $("btnClear").addEventListener("click", async function(){
+    const ok = await askConfirm({
+      key:"clear",
+      title:"清空全部名单",
+      message:"将清空全部名单（包括云端），不可恢复。建议先导出备份。",
+      okText:"确认清空"
+    });
+    if (!ok) return;
     state.data = [];
     persist();
   });
@@ -1509,23 +1663,35 @@ function bindEvents(){
     if (arr) doImport(arr);
   });
 
+  $("dlgX").addEventListener("click", function(){ finishDlg(false); });
+  $("dlgCancel").addEventListener("click", function(){ finishDlg(false); });
+  $("dlgOk").addEventListener("click", function(){ finishDlg(true); });
+  $("dlgBack").addEventListener("click", function(){ finishDlg(false); });
+  document.addEventListener("keydown", function(e){
+    if (e.key === "Escape" && $("dlgBox") && !$("dlgBox").hidden) finishDlg(false);
+  });
+
   $("btnCats").addEventListener("click", function(){ setCatPop($("catPop").hidden); });
   $("btnCatClose").addEventListener("click", function(){ setCatPop(false); });
   $("btnCatAdd").addEventListener("click", addCategory);
-  $("newCatName").addEventListener("keydown", function(e){ if (e.key === "Enter") addCategory(); });
   $("catList").addEventListener("click", function(e){
-    const r = e.target.closest("[data-cat-rename]");
-    if (r){ renameCategory(parseInt(r.getAttribute("data-cat-rename"), 10)); return; }
     const b = e.target.closest("[data-cat-del]");
     if (b) removeCategory(parseInt(b.getAttribute("data-cat-del"), 10));
   });
+  $("catList").addEventListener("dblclick", function(e){
+    const n = e.target.closest(".cname");
+    if (!n) return;
+    renameCategory(parseInt(n.closest(".cat-item").getAttribute("data-index"), 10));
+  });
   $("btnStatusAdd").addEventListener("click", addStatus);
-  $("newStatusName").addEventListener("keydown", function(e){ if (e.key === "Enter"){ e.preventDefault(); addStatus(); } });
   $("statusList").addEventListener("click", function(e){
-    const r = e.target.closest("[data-status-rename]");
-    if (r){ renameStatus(parseInt(r.getAttribute("data-status-rename"), 10)); return; }
     const b = e.target.closest("[data-status-del]");
     if (b) removeStatus(parseInt(b.getAttribute("data-status-del"), 10));
+  });
+  $("statusList").addEventListener("dblclick", function(e){
+    const n = e.target.closest(".cname");
+    if (!n) return;
+    renameStatus(parseInt(n.closest(".cat-item").getAttribute("data-index"), 10));
   });
   $("statusList").addEventListener("change", function(e){
     const s = e.target.closest("[data-status-color]");
@@ -1534,16 +1700,17 @@ function bindEvents(){
     persist();
   });
   $("btnPlatAdd").addEventListener("click", addPlat);
-  $("newPlatName").addEventListener("keydown", function(e){ if (e.key === "Enter"){ e.preventDefault(); addPlat(); } });
   $("platList").addEventListener("click", function(e){
-    const up = e.target.closest("[data-plat-up]");
-    if (up){ movePlat(parseInt(up.getAttribute("data-plat-up"), 10), -1); return; }
-    const dn = e.target.closest("[data-plat-down]");
-    if (dn){ movePlat(parseInt(dn.getAttribute("data-plat-down"), 10), 1); return; }
-    const r = e.target.closest("[data-plat-rename]");
-    if (r){ renamePlat(parseInt(r.getAttribute("data-plat-rename"), 10)); return; }
     const d = e.target.closest("[data-plat-del]");
     if (d) removePlat(parseInt(d.getAttribute("data-plat-del"), 10));
+  });
+  $("platList").addEventListener("dblclick", function(e){
+    const n = e.target.closest(".cname");
+    if (!n) return;
+    renamePlat(parseInt(n.closest(".cat-item").getAttribute("data-index"), 10));
+  });
+  ["catList","statusList","platList"].forEach(function(id){
+    $(id).addEventListener("pointerdown", chipDragStart);
   });
 
   $("btnQuickClose").addEventListener("click", closeQuick);
