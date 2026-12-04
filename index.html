@@ -109,7 +109,7 @@ label{display:block;font-size:12px;color:var(--muted);margin:0 0 4px}
 .field{margin-bottom:12px}
 .modal-foot{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
 code{background:var(--panel-soft);border-radius:5px;padding:1px 5px;font-size:12px}
-.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--muted);margin-top:8px}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--muted);margin:0 0 12px;padding:2px 4px}
 .legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:4px;vertical-align:-1px}
 .import-pop{position:fixed;top:64px;right:20px;width:min(440px,calc(100vw - 32px));
   background:#fff;border:1px solid var(--line);border-radius:var(--radius);
@@ -169,7 +169,7 @@ code{background:var(--panel-soft);border-radius:5px;padding:1px 5px;font-size:12
     </div>
     <div class="top-actions">
       <button id="btnImport" class="primary" aria-expanded="false">添加名单</button>
-      <button id="btnCats">分类 / 状态</button>
+      <button id="btnCats">分类 / 状态 / 平台</button>
       <button id="btnExport">导出 JSON 备份</button>
       <button id="btnRestore">恢复文件初始数据</button>
       <button id="btnClear" class="danger">清空本地数据</button>
@@ -178,8 +178,7 @@ code{background:var(--panel-soft);border-radius:5px;padding:1px 5px;font-size:12
 
   <section class="panel">
     <div class="panel-head">
-      <div><h2>总名单<span id="masterCount" class="badge">0</span></h2>
-        <div class="muted small">未归类的条目只出现在总名单，不进入四类区块</div></div>
+      <div><h2>总名单<span id="masterCount" class="badge">0</span></h2></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button id="btnDedup">一键去重</button>
         <button id="btnToggleMaster" hidden>展开全部</button>
@@ -189,14 +188,9 @@ code{background:var(--panel-soft);border-radius:5px;padding:1px 5px;font-size:12
     <div class="rows" id="masterRows"></div>
     <div id="masterMore" class="hint" hidden></div>
     <div id="masterEmpty" class="empty" hidden>总名单为空：请点右上角「添加名单」导入（当前无任何真实博主数据）</div>
-    <div class="legend">
-      <span><i style="background:#a49bab"></i>灰 无新合作</span>
-      <span><i style="background:#6fbf9a"></i>绿 寄样中</span>
-      <span><i style="background:#e8899b"></i>红 等待反评</span>
-      <span><i style="background:#dfb35e"></i>黄 已返评</span>
-    </div>
   </section>
 
+  <div class="legend" id="statusLegend"></div>
   <div class="grid" id="board"></div>
 
 </div>
@@ -232,7 +226,7 @@ code{background:var(--panel-soft);border-radius:5px;padding:1px 5px;font-size:12
 </div>
 
 <div class="cat-pop" id="catPop" hidden>
-  <div class="panel-head"><div><h2>分类与状态</h2>
+  <div class="panel-head"><div><h2>分类 / 状态 / 平台</h2>
     <div class="muted small">分类、状态与平台配置会同步到其他设备</div></div>
     <button id="btnCatClose" aria-label="关闭">关闭</button></div>
   <h3>分类</h3>
@@ -249,6 +243,13 @@ code{background:var(--panel-soft);border-radius:5px;padding:1px 5px;font-size:12
   </div>
   <div id="statusList" class="cat-list"></div>
   <div class="hint">每个状态都可改颜色、「改名」或「删除」；删除需二次确认，使用该状态的条目会转到其他状态。红点提醒跟随「寄样中 / 等待反评」状态，改名后仍生效。</div>
+  <h3 style="margin-top:14px">平台</h3>
+  <div class="top-actions" style="margin-bottom:4px">
+    <input type="text" id="newPlatName" placeholder="输入新平台名称" style="flex:1;min-width:160px">
+    <button id="btnPlatAdd" class="primary">新建平台</button>
+  </div>
+  <div id="platList" class="cat-list"></div>
+  <div class="hint">每个平台都可「改名」「上移 / 下移」排序或「删除」；删除需二次确认，只会从候选和名单的平台字段里移除，不影响达人名单本身。</div>
 </div>
 
 <div class="quick-pop" id="quickPop" hidden>
@@ -782,7 +783,11 @@ function renderCategory(cat){
   const holder = document.querySelector('[data-cards-for="' + cat + '"]');
   if (!holder) return;
   holder.innerHTML = "";
-  const all = state.data.filter(it => it.category === cat);
+  const all = state.data.filter(it => it.category === cat).sort((a, b) => {
+    const ca = statusClass(a.status) === "g" ? 1 : 0;
+    const cb = statusClass(b.status) === "g" ? 1 : 0;
+    return ca - cb;
+  });
   const q = catQuery[cat] || "";
   const list = q ? all.filter(it => matchQuery(it, q)) : all;
   const counter = document.querySelector('[data-count-for="' + cat + '"]');
@@ -831,6 +836,17 @@ function renderCategory(cat){
     holder.appendChild(btn);
   }
 }
+function renderLegend(){
+  const box = $("statusLegend");
+  if (!box) return;
+  const colorHex = { g:"#a49bab", gr:"#6fbf9a", r:"#e8899b", y:"#dfb35e" };
+  const nameMap = { g:"灰", gr:"绿", r:"红", y:"黄" };
+  box.innerHTML = state.statuses.map(s => {
+    const c = state.statusColors[s] || "g";
+    return '<span><i style="background:' + (colorHex[c] || colorHex.g) + '"></i>' +
+      (nameMap[c] || "") + " " + esc(s) + '</span>';
+  }).join("");
+}
 function renderAllCategories(){
   const board = $("board");
   board.innerHTML = state.cats.map(c =>
@@ -844,7 +860,7 @@ function renderAllCategories(){
   ).join("");
   state.cats.forEach(renderCategory);
 }
-function refreshAll(){ renderSummary(); renderMaster(); renderAllCategories(); renderCatList(); renderStatusList(); }
+function refreshAll(){ renderSummary(); renderMaster(); renderLegend(); renderAllCategories(); renderCatList(); renderStatusList(); renderPlatList(); }
 
 /* ============ 浮层 ============ */
 function showTip(html, x, y){
@@ -1208,9 +1224,78 @@ function renameStatus(idx){
   refreshAll();
   persist();
 }
+function renderPlatList(){
+  const box = $("platList");
+  if (!box) return;
+  box.innerHTML = state.allPlatforms.map((p, i) =>
+    '<div class="cat-item"><span class="cname">' + esc(p) + '</span>' +
+      '<span style="display:flex;gap:6px;align-items:center">' +
+        '<button data-plat-up="' + i + '"' + (i === 0 ? " disabled" : "") + ' title="上移">↑</button>' +
+        '<button data-plat-down="' + i + '"' + (i === state.allPlatforms.length - 1 ? " disabled" : "") + ' title="下移">↓</button>' +
+        '<button data-plat-rename="' + i + '">改名</button>' +
+        '<button data-plat-del="' + i + '" class="danger">删除</button>' +
+      '</span></div>'
+  ).join("");
+}
+function addPlat(){
+  const el = $("newPlatName");
+  const name = (el.value || "").trim();
+  if (!name){ alert("请输入平台名称"); return; }
+  if (state.allPlatforms.indexOf(name) >= 0){ alert("这个平台已经存在"); return; }
+  state.allPlatforms.push(name);
+  el.value = "";
+  renderPlatList();
+  persist();
+}
+function renamePlat(idx){
+  const old = state.allPlatforms[idx];
+  if (!old) return;
+  const input = prompt('把平台「' + old + '」改名为：', old);
+  if (input === null) return;
+  const name = input.trim();
+  if (!name){ alert("名称不能为空"); return; }
+  if (name === old) return;
+  if (state.allPlatforms.indexOf(name) >= 0){ alert("这个平台已经存在"); return; }
+  state.allPlatforms[idx] = name;
+  state.data.forEach(it => {
+    if (!Array.isArray(it.platforms)) return;
+    it.platforms = it.platforms.map(p => p === old ? name : p);
+  });
+  renderPlatList();
+  persist();
+}
+function removePlat(idx){
+  const name = state.allPlatforms[idx];
+  if (!name) return;
+  if (state.allPlatforms.length <= 1){ alert("至少要保留一个平台"); return; }
+  const affected = state.data.filter(it => Array.isArray(it.platforms) && it.platforms.indexOf(name) >= 0).length;
+  const msg = '【二次确认】确定删除平台「' + name + '」吗？\n\n' +
+    (affected ? '有 ' + affected + ' 条名单勾选了这个平台，删除后会从它们的平台字段中移除（名单本身保留）。\n\n' : '') +
+    '此操作会同步到另一台设备。';
+  if (!confirm(msg)) return;
+  if (!confirm('请再次确认：真的要删除平台「' + name + '」？')) return;
+  state.allPlatforms.splice(idx, 1);
+  state.data.forEach(it => {
+    if (!Array.isArray(it.platforms)) return;
+    it.platforms = it.platforms.filter(p => p !== name);
+    if (!it.platforms.length) it.platforms = ["待补充"];
+  });
+  renderPlatList();
+  refreshAll();
+  persist();
+}
+function movePlat(idx, dir){
+  const j = idx + dir;
+  if (j < 0 || j >= state.allPlatforms.length) return;
+  const tmp = state.allPlatforms[idx];
+  state.allPlatforms[idx] = state.allPlatforms[j];
+  state.allPlatforms[j] = tmp;
+  renderPlatList();
+  persist();
+}
 function setCatPop(open){
   $("catPop").hidden = !open;
-  if (open){ renderCatList(); renderStatusList(); }
+  if (open){ renderCatList(); renderStatusList(); renderPlatList(); }
 }
 function addCategory(){
   const el = $("newCatName");
@@ -1447,6 +1532,18 @@ function bindEvents(){
     if (!s) return;
     state.statusColors[s.getAttribute("data-status-color")] = s.value;
     persist();
+  });
+  $("btnPlatAdd").addEventListener("click", addPlat);
+  $("newPlatName").addEventListener("keydown", function(e){ if (e.key === "Enter"){ e.preventDefault(); addPlat(); } });
+  $("platList").addEventListener("click", function(e){
+    const up = e.target.closest("[data-plat-up]");
+    if (up){ movePlat(parseInt(up.getAttribute("data-plat-up"), 10), -1); return; }
+    const dn = e.target.closest("[data-plat-down]");
+    if (dn){ movePlat(parseInt(dn.getAttribute("data-plat-down"), 10), 1); return; }
+    const r = e.target.closest("[data-plat-rename]");
+    if (r){ renamePlat(parseInt(r.getAttribute("data-plat-rename"), 10)); return; }
+    const d = e.target.closest("[data-plat-del]");
+    if (d) removePlat(parseInt(d.getAttribute("data-plat-del"), 10));
   });
 
   $("btnQuickClose").addEventListener("click", closeQuick);
