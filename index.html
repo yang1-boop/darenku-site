@@ -237,14 +237,14 @@ code{background:var(--panel-soft);border-radius:5px;padding:1px 5px;font-size:12
     <button id="btnCatAdd" class="primary">新建分类</button>
   </div>
   <div id="catList" class="cat-list"></div>
-  <div class="hint">删除分类后，属于该分类的条目会变为「未归类」，名单数据不会丢失。</div>
+  <div class="hint">每个分类都可「改名」或「删除」；删除需二次确认，属于该分类的条目会变为「未归类」，名单数据不会丢失。</div>
   <h3 style="margin-top:14px">状态</h3>
   <div class="top-actions" style="margin-bottom:4px">
     <input type="text" id="newStatusName" placeholder="输入新状态名称" style="flex:1;min-width:160px">
     <button id="btnStatusAdd" class="primary">新建状态</button>
   </div>
   <div id="statusList" class="cat-list"></div>
-  <div class="hint">颜色决定卡片底色；可删除自定义状态，使用该状态的条目会回到「待补充」。</div>
+  <div class="hint">每个状态都可改颜色、「改名」或「删除」；删除需二次确认，使用该状态的条目会转到其他状态。红点提醒跟随「寄样中 / 等待反评」状态，改名后仍生效。</div>
 </div>
 
 <div class="quick-pop" id="quickPop" hidden>
@@ -573,7 +573,7 @@ async function persist(){
   if (!CLOUD_ON) return;
   setSync("busy", "同步中…");
   try {
-    const del = await fetch(cloudUrl(), { method:"DELETE", headers: cloudHeaders() });
+    const del = await fetch(cloudUrl("?id=not.is.null"), { method:"DELETE", headers: cloudHeaders() });
     if (!del.ok) throw new Error("DELETE " + del.status);
     const rows = state.data.map(toRow).concat(configsToRows());
     if (rows.length){
@@ -994,19 +994,18 @@ function findDups(newArr, oldArr){
 function renderCatList(){
   const box = $("catList");
   if (!box) return;
-  box.innerHTML = state.cats.map((c, i) => {
-    const fixed = DEFAULT_CATS.indexOf(c) >= 0;
-    return '<div class="cat-item"><span class="cname">' + esc(c) + '</span>' +
-      (fixed ? '<span class="cfixed">默认</span>' :
-        '<button data-cat-del="' + i + '" class="danger">删除</button>') +
-      '</div>';
-  }).join("");
+  box.innerHTML = state.cats.map((c, i) =>
+    '<div class="cat-item"><span class="cname">' + esc(c) + '</span>' +
+      '<span style="display:flex;gap:6px;align-items:center">' +
+        '<button data-cat-rename="' + i + '">改名</button>' +
+        '<button data-cat-del="' + i + '" class="danger">删除</button>' +
+      '</span></div>'
+  ).join("");
 }
 function renderStatusList(){
   const box = $("statusList");
   if (!box) return;
   box.innerHTML = state.statuses.map((s, i) => {
-    const fixed = DEFAULT_STATUSES.indexOf(s) >= 0;
     const color = state.statusColors[s] || "g";
     const colorSel = '<select data-status-color="' + esc(s) + '" style="min-height:30px;padding:4px 6px;font-size:12px">' +
       [["g","灰"],["gr","绿"],["r","红"],["y","黄"]].map(o =>
@@ -1014,8 +1013,8 @@ function renderStatusList(){
       ).join("") + '</select>';
     return '<div class="cat-item"><span class="cname">' + esc(s) + '</span>' +
       '<span style="display:flex;gap:6px;align-items:center">' + colorSel +
-      (fixed ? '<span class="cfixed">默认</span>' :
-        '<button data-status-del="' + i + '" class="danger">删除</button>') +
+        '<button data-status-rename="' + i + '">改名</button>' +
+        '<button data-status-del="' + i + '" class="danger">删除</button>' +
       '</span></div>';
   }).join("");
 }
@@ -1042,16 +1041,45 @@ function addStatus(){
 }
 function removeStatus(idx){
   const name = state.statuses[idx];
-  if (!name || DEFAULT_STATUSES.indexOf(name) >= 0) return;
+  if (!name) return;
+  if (state.statuses.length <= 1){ alert("至少要保留一个状态，不能全部删除"); return; }
   const affected = state.data.filter(it => it.status === name).length;
-  const msg = affected ? '删除状态「' + name + '」后，' + affected + ' 条名单的状态会回到「待补充」。确定删除？' :
-    '确定删除状态「' + name + '」？';
+  const fallback = state.statuses.find(s => s !== name) || "待补充";
+  const msg = '【二次确认】确定删除状态「' + name + '」吗？\n\n' +
+    (affected ? '有 ' + affected + ' 条名单正在使用这个状态，删除后它们的状态会改为「' + fallback + '」。\n\n' : '') +
+    '此操作会同步到另一台设备。删除后请再次确认。';
   if (!confirm(msg)) return;
+  if (!confirm('请再次确认：真的要删除状态「' + name + '」？')) return;
   state.statuses.splice(idx, 1);
   delete state.statusColors[name];
-  state.data.forEach(it => { if (it.status === name) it.status = "待补充"; });
+  const ai = ACTIVE_STATUSES.indexOf(name);
+  if (ai >= 0) ACTIVE_STATUSES.splice(ai, 1);
+  state.data.forEach(it => { if (it.status === name) it.status = fallback; });
   renderStatusList();
   refreshMemoSelects();
+  refreshAll();
+  persist();
+}
+function renameStatus(idx){
+  const old = state.statuses[idx];
+  if (!old) return;
+  const input = prompt('把状态「' + old + '」改名为：', old);
+  if (input === null) return;
+  const name = input.trim();
+  if (!name){ alert("名称不能为空"); return; }
+  if (name === old) return;
+  if (state.statuses.indexOf(name) >= 0){ alert("这个状态已经存在"); return; }
+  state.statuses[idx] = name;
+  if (Object.prototype.hasOwnProperty.call(state.statusColors, old)){
+    state.statusColors[name] = state.statusColors[old];
+    delete state.statusColors[old];
+  }
+  const ai = ACTIVE_STATUSES.indexOf(old);
+  if (ai >= 0) ACTIVE_STATUSES[ai] = name;
+  state.data.forEach(it => { if (it.status === old) it.status = name; });
+  renderStatusList();
+  refreshMemoSelects();
+  refreshAll();
   persist();
 }
 function setCatPop(open){
@@ -1070,14 +1098,34 @@ function addCategory(){
 }
 function removeCategory(idx){
   const name = state.cats[idx];
-  if (!name || DEFAULT_CATS.indexOf(name) >= 0) return;
+  if (!name) return;
+  if (state.cats.length <= 1){ alert("至少要保留一个分类，不能全部删除"); return; }
   const affected = state.data.filter(it => it.category === name).length;
-  const msg = affected ? '删除分类「' + name + '」后，' + affected + ' 条名单会变为「未归类」。确定删除？' :
-    '确定删除分类「' + name + '」？';
+  const msg = '【二次确认】确定删除分类「' + name + '」吗？\n\n' +
+    (affected ? '有 ' + affected + ' 条名单在这个分类下，删除后它们会变为「未归类」（名单数据不会丢失）。\n\n' : '') +
+    '此操作会同步到另一台设备。删除后请再次确认。';
   if (!confirm(msg)) return;
+  if (!confirm('请再次确认：真的要删除分类「' + name + '」？')) return;
   state.cats.splice(idx, 1);
   state.data.forEach(it => { if (it.category === name) it.category = "待补充"; });
   renderCatList();
+  refreshAll();
+  persist();
+}
+function renameCategory(idx){
+  const old = state.cats[idx];
+  if (!old) return;
+  const input = prompt('把分类「' + old + '」改名为：', old);
+  if (input === null) return;
+  const name = input.trim();
+  if (!name){ alert("名称不能为空"); return; }
+  if (name === old) return;
+  if (state.cats.indexOf(name) >= 0){ alert("这个分类已经存在"); return; }
+  state.cats[idx] = name;
+  state.data.forEach(it => { if (it.category === old) it.category = name; });
+  renderCatList();
+  refreshMemoSelects();
+  refreshAll();
   persist();
 }
 
@@ -1260,12 +1308,16 @@ function bindEvents(){
   $("btnCatAdd").addEventListener("click", addCategory);
   $("newCatName").addEventListener("keydown", function(e){ if (e.key === "Enter") addCategory(); });
   $("catList").addEventListener("click", function(e){
+    const r = e.target.closest("[data-cat-rename]");
+    if (r){ renameCategory(parseInt(r.getAttribute("data-cat-rename"), 10)); return; }
     const b = e.target.closest("[data-cat-del]");
     if (b) removeCategory(parseInt(b.getAttribute("data-cat-del"), 10));
   });
   $("btnStatusAdd").addEventListener("click", addStatus);
   $("newStatusName").addEventListener("keydown", function(e){ if (e.key === "Enter"){ e.preventDefault(); addStatus(); } });
   $("statusList").addEventListener("click", function(e){
+    const r = e.target.closest("[data-status-rename]");
+    if (r){ renameStatus(parseInt(r.getAttribute("data-status-rename"), 10)); return; }
     const b = e.target.closest("[data-status-del]");
     if (b) removeStatus(parseInt(b.getAttribute("data-status-del"), 10));
   });
