@@ -143,8 +143,9 @@ code{background:var(--panel-soft);border-radius:5px;padding:1px 5px;font-size:12
 .cat-list.cols-3{grid-template-columns:repeat(3,minmax(0,1fr))}
 .cat-item{display:flex;align-items:center;gap:6px;min-width:0;min-height:38px;padding:5px 7px;
   border:1px solid var(--line);border-radius:12px;background:var(--panel-soft);
-  cursor:grab;touch-action:none;user-select:none;transition:opacity .12s,box-shadow .12s}
-.cat-item.dragging{opacity:.45;cursor:grabbing;box-shadow:0 6px 18px rgba(139,107,171,.18)}
+  cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
+  transition:opacity .12s,box-shadow .12s}
+.cat-item.dragging{opacity:.45;cursor:grabbing;position:relative;z-index:2;box-shadow:0 6px 18px rgba(139,107,171,.18)}
 .cat-item.drag-over{outline:2px solid var(--brand);outline-offset:1px}
 .cat-item .cname{flex:1;min-width:0;font-weight:600;font-size:13px;color:var(--brand-deep);
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:text}
@@ -610,8 +611,25 @@ async function initData(){
   }
 }
 
+/* Supabase 的 id 是主键：导入/去重后可能出现重复编号，上传前自动修复 */
+function ensureUniqueIds(){
+  const used = Object.create(null);
+  state.data.forEach(function(it, i){
+    let id = (it.id && it.id !== "待补充") ? String(it.id) : "";
+    if (!id) id = "条目" + (i + 1);
+    if (Object.prototype.hasOwnProperty.call(used, id)){
+      let n = 2;
+      let next = id + "_" + n;
+      while (Object.prototype.hasOwnProperty.call(used, next)){ n++; next = id + "_" + n; }
+      id = next;
+    }
+    used[id] = true;
+    it.id = id;
+  });
+}
 /* 每次本地改动后调用：全量覆盖云端（个人工具，简单可靠） */
 async function persist(){
+  ensureUniqueIds();
   saveLocal();
   refreshAll();
   if (!CLOUD_ON) return;
@@ -626,11 +644,19 @@ async function persist(){
         headers: cloudHeaders({ "Prefer": "return=minimal" }),
         body: JSON.stringify(rows)
       });
-      if (!post.ok) throw new Error("POST " + post.status);
+      if (!post.ok){
+        let detail = "";
+        try { detail = (await post.text()).slice(0, 200); } catch(e2){}
+        throw new Error("POST " + post.status + (detail ? "：" + detail : ""));
+      }
     }
     cloudSig = JSON.stringify(rows);
+    if ($("syncState")) $("syncState").title = "";
     setSync("ok", "已同步");
   } catch(e){
+    const msg = (e && e.message) ? e.message : String(e);
+    console.error("同步失败", e);
+    if ($("syncState")) $("syncState").title = "同步失败：" + msg;
     setSync("off", "离线（改动仅存本地）");
   }
 }
@@ -1216,7 +1242,7 @@ function renderCatList(){
   box.className = "cat-list cols-2";
   box.dataset.kind = "cat";
   box.innerHTML = state.cats.map((c, i) =>
-    '<div class="cat-item" data-kind="cat" data-index="' + i + '" title="双击改名，长按拖动排序">' +
+    '<div class="cat-item" data-kind="cat" data-index="' + i + '" data-key="' + esc(c) + '" title="双击改名，长按拖动排序">' +
       '<span class="cname">' + esc(c) + '</span>' +
       '<button data-cat-del="' + i + '" class="danger" title="删除">删除</button>' +
     '</div>'
@@ -1233,7 +1259,7 @@ function renderStatusList(){
       [["g","灰"],["gr","绿"],["r","红"],["y","黄"]].map(o =>
         '<option value="' + o[0] + '"' + (color === o[0] ? " selected" : "") + '>' + o[1] + '</option>'
       ).join("") + '</select>';
-    return '<div class="cat-item" data-kind="status" data-index="' + i + '" title="双击改名，长按拖动排序">' +
+    return '<div class="cat-item" data-kind="status" data-index="' + i + '" data-key="' + esc(s) + '" title="双击改名，长按拖动排序">' +
       '<span class="cname">' + esc(s) + '</span>' + colorSel +
       '<button data-status-del="' + i + '" class="danger" title="删除">删除</button>' +
     '</div>';
@@ -1309,29 +1335,47 @@ function renderPlatList(){
   box.className = "cat-list cols-3";
   box.dataset.kind = "plat";
   box.innerHTML = state.allPlatforms.map((p, i) =>
-    '<div class="cat-item" data-kind="plat" data-index="' + i + '" title="双击改名，长按拖动排序">' +
+    '<div class="cat-item" data-kind="plat" data-index="' + i + '" data-key="' + esc(p) + '" title="双击改名，长按拖动排序">' +
       '<span class="cname">' + esc(p) + '</span>' +
       '<button data-plat-del="' + i + '" class="danger" title="删除">删除</button>' +
     '</div>'
   ).join("");
 }
 
-/* 三个配置区共用：长按拖动排序 + 双击标题改名 */
+/* 三个配置区共用：长按拖动排序
+   关键：只移动真实 DOM 节点，不重绘列表。手机浏览器会隐式捕获 pointer 到原节点，
+   一旦重绘把节点删掉，就会触发 pointercancel，表现为“拖不动”。 */
 let chipDrag = null;
 function clearChipDragListeners(){
   document.removeEventListener("pointermove", chipDragMove);
   document.removeEventListener("pointerup", chipDragEnd);
   document.removeEventListener("pointercancel", chipDragEnd);
 }
-function reorderConfig(kind, from, to){
-  let arr = null;
-  if (kind === "cat") arr = state.cats;
-  else if (kind === "status") arr = state.statuses;
-  else if (kind === "plat") arr = state.allPlatforms;
-  if (!arr || from < 0 || to < 0 || from >= arr.length || to >= arr.length || from === to) return;
-  const moved = arr.splice(from, 1)[0];
-  arr.splice(to, 0, moved);
-  persist();
+function configBox(kind){
+  if (kind === "cat") return $("catList");
+  if (kind === "status") return $("statusList");
+  if (kind === "plat") return $("platList");
+  return null;
+}
+function configArray(kind){
+  if (kind === "cat") return state.cats;
+  if (kind === "status") return state.statuses;
+  if (kind === "plat") return state.allPlatforms;
+  return null;
+}
+function syncChipIndexes(box){
+  Array.from(box.children).forEach((n, i) => n.setAttribute("data-index", i));
+}
+function applyDomOrderToState(kind, box){
+  const arr = configArray(kind);
+  if (!arr || !box) return false;
+  const keys = Array.from(box.children).map(n => n.getAttribute("data-key"));
+  const byKey = Object.create(null);
+  arr.forEach(v => { byKey[v] = v; });
+  const next = keys.map(k => byKey[k]).filter(v => v !== undefined);
+  if (next.length !== arr.length) return false;
+  arr.splice(0, arr.length, ...next);
+  return true;
 }
 function chipDragStart(e){
   if (e.button !== undefined && e.button !== 0) return;
@@ -1340,38 +1384,50 @@ function chipDragStart(e){
   if (!chip || !$("catPop").contains(chip)) return;
   const idx = parseInt(chip.getAttribute("data-index"), 10);
   const kind = chip.getAttribute("data-kind");
-  if (!Number.isInteger(idx) || !kind) return;
-  chipDrag = { kind:kind, from:idx, target:idx, chip:chip, x:e.clientX, y:e.clientY, timer:null, active:false };
+  const key = chip.getAttribute("data-key");
+  if (!Number.isInteger(idx) || !kind || !key) return;
+  chipDrag = { kind:kind, key:key, chip:chip, x:e.clientX, y:e.clientY,
+               timer:null, active:false, moved:false, lastMove:0 };
   chipDrag.timer = setTimeout(function(){
     if (!chipDrag) return;
     chipDrag.active = true;
     chipDrag.chip.classList.add("dragging");
-    chipDrag.chip.style.pointerEvents = "none";
-  }, 420);
+  }, 380);
   document.addEventListener("pointermove", chipDragMove, { passive:false });
   document.addEventListener("pointerup", chipDragEnd);
   document.addEventListener("pointercancel", chipDragEnd);
 }
 function chipDragMove(e){
   if (!chipDrag) return;
-  if (!chipDrag.active){
-    if (Math.hypot(e.clientX - chipDrag.x, e.clientY - chipDrag.y) > 10){
-      clearTimeout(chipDrag.timer);
+  const d = chipDrag;
+  if (!d.active){
+    if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 10){
+      clearTimeout(d.timer);
       clearChipDragListeners();
       chipDrag = null;
     }
     return;
   }
   e.preventDefault();
-  document.querySelectorAll(".cat-item.drag-over").forEach(n => n.classList.remove("drag-over"));
-  const under = document.elementFromPoint(e.clientX, e.clientY);
-  const target = under && under.closest(".cat-item");
-  if (target && target.getAttribute("data-kind") === chipDrag.kind && target !== chipDrag.chip){
-    target.classList.add("drag-over");
-    chipDrag.target = parseInt(target.getAttribute("data-index"), 10);
-  } else {
-    chipDrag.target = chipDrag.from;
-  }
+  const now = Date.now();
+  if (now - d.lastMove < 60) return;
+  const box = configBox(d.kind);
+  if (!box) return;
+  const stack = document.elementsFromPoint
+    ? document.elementsFromPoint(e.clientX, e.clientY)
+    : [document.elementFromPoint(e.clientX, e.clientY)];
+  const target = stack.find(n => n && n !== d.chip && n.classList &&
+    n.classList.contains("cat-item") && n.getAttribute("data-kind") === d.kind);
+  if (!target) return;
+  const children = Array.from(box.children);
+  const from = children.indexOf(d.chip);
+  const to = children.indexOf(target);
+  if (from < 0 || to < 0 || from === to) return;
+  if (to > from) box.insertBefore(d.chip, target.nextSibling);
+  else box.insertBefore(d.chip, target);
+  syncChipIndexes(box);
+  d.moved = true;
+  d.lastMove = now;
 }
 function chipDragEnd(){
   if (!chipDrag) return;
@@ -1379,10 +1435,11 @@ function chipDragEnd(){
   clearTimeout(d.timer);
   clearChipDragListeners();
   d.chip.classList.remove("dragging");
-  d.chip.style.pointerEvents = "";
-  document.querySelectorAll(".cat-item.drag-over").forEach(n => n.classList.remove("drag-over"));
-  if (d.active && Number.isInteger(d.target) && d.target !== d.from) reorderConfig(d.kind, d.from, d.target);
+  const box = configBox(d.kind);
+  let changed = false;
+  if (d.moved && box) changed = applyDomOrderToState(d.kind, box);
   chipDrag = null;
+  if (changed) persist();
 }
 function addPlat(){
   const input = prompt("新平台名称：", "");
@@ -1730,6 +1787,9 @@ function bindEvents(){
   });
   ["catList","statusList","platList"].forEach(function(id){
     $(id).addEventListener("pointerdown", chipDragStart);
+    $(id).addEventListener("contextmenu", function(e){
+      if (e.target.closest(".cat-item")) e.preventDefault();
+    });
   });
 
   $("btnQuickClose").addEventListener("click", closeQuick);
