@@ -192,8 +192,9 @@ code{background:var(--panel-soft);border-radius:5px;padding:1px 5px;font-size:12
       <button id="btnImport" class="primary" aria-expanded="false">添加名单</button>
       <button id="btnCats">分类 / 状态 / 平台</button>
       <button id="btnExport">导出 JSON 备份</button>
-      <button id="btnRestore">恢复文件初始数据</button>
+      <button id="btnRestore">从 JSON 恢复</button>
       <button id="btnClear" class="danger">清空本地数据</button>
+      <input type="file" id="restoreInput" accept=".json,.txt" style="display:none">
     </div>
   </div>
 
@@ -208,7 +209,7 @@ code{background:var(--panel-soft);border-radius:5px;padding:1px 5px;font-size:12
     <input type="search" id="masterSearch" class="cat-search" placeholder="搜索总名单：达人 / 领域 / 平台 / 分类">
     <div class="rows" id="masterRows"></div>
     <div id="masterMore" class="hint" hidden></div>
-    <div id="masterEmpty" class="empty" hidden>总名单为空：请点右上角「添加名单」导入（当前无任何真实博主数据）</div>
+    <div id="masterEmpty" class="empty" hidden>总名单为空：可点右上角「从 JSON 恢复」载入备份，或点「添加名单」导入</div>
   </section>
 
   <div class="legend" id="statusLegend"></div>
@@ -671,11 +672,14 @@ function renderSummary(){
 const NOMORE_PREFIX = "wb_darenku_nomore_";
 let dlgResolve = null;
 let dlgKey = "";
+function canNoMore(key){
+  return !!key && key !== "clear" && key !== "restore" && key !== "restoreJson";
+}
 function askConfirm(opts){
   const o = opts || {};
   const key = o.key || "";
   if (dlgResolve) finishDlg(false);
-  if (key){
+  if (canNoMore(key)){
     try { if (localStorage.getItem(NOMORE_PREFIX + key) === "1") return Promise.resolve(true); } catch(e){}
   }
   return new Promise(function(resolve){
@@ -684,7 +688,7 @@ function askConfirm(opts){
     $("dlgTitle").textContent = o.title || "请确认";
     $("dlgMsg").textContent = o.message || "";
     $("dlgOk").textContent = o.okText || "确认删除";
-    $("dlgNoMoreWrap").hidden = !key;
+    $("dlgNoMoreWrap").hidden = !canNoMore(key);
     $("dlgNoMore").checked = false;
     $("dlgBack").hidden = false;
     $("dlgBox").hidden = false;
@@ -780,7 +784,7 @@ function renderMaster(){
     $("masterEmpty").hidden = false;
     $("masterEmpty").textContent = base.length ? "" : "没有匹配「" + q + "」的条目";
   } else {
-    $("masterEmpty").textContent = "总名单为空：请点右上角「添加名单」导入（当前无任何真实博主数据）";
+    $("masterEmpty").textContent = "总名单为空：可点右上角「从 JSON 恢复」载入备份，或点「添加名单」导入";
   }
   const sorted = base.sort((a, b) => {
     const ua = state.cats.indexOf(a.category) < 0 ? 0 : 1;
@@ -1569,16 +1573,31 @@ function bindEvents(){
 
   $("btnExport").addEventListener("click", exportJSON);
 
-  $("btnRestore").addEventListener("click", async function(){
-    const ok = await askConfirm({
-      key:"restore",
-      title:"恢复文件初始数据",
-      message:"将用文件顶部的 BLOGGER_DATA 覆盖当前名单（包括云端），不可恢复。确定继续？",
-      okText:"确认恢复"
-    });
-    if (!ok) return;
-    state.data = clone(BLOGGER_DATA).map(normalizeItem);
-    persist();
+  $("btnRestore").addEventListener("click", function(){ $("restoreInput").click(); });
+  $("restoreInput").addEventListener("change", function(e){
+    const f = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (!f) return;
+    const r = new FileReader();
+    r.onload = async function(){
+      let arr = null;
+      try { arr = JSON.parse(String(r.result)); }
+      catch(err){ alert("这个文件不是有效的 JSON 备份"); return; }
+      if (!Array.isArray(arr)){ alert("JSON 备份格式应为数组"); return; }
+      const ok = await askConfirm({
+        key:"restoreJson",
+        title:"从 JSON 恢复",
+        message:"将用该文件覆盖当前名单和云端，共 " + arr.length + " 条。\n当前数据会被替换，不可恢复。确定继续？",
+        okText:"确认恢复"
+      });
+      if (!ok) return;
+      state.data = arr.map((o, i) => normalizeItem(o, i));
+      masterQuery = "";
+      const s = $("masterSearch"); if (s) s.value = "";
+      persist();
+      alert("已从 JSON 恢复 " + state.data.length + " 条，正在同步到云端。");
+    };
+    r.readAsText(f, "utf-8");
   });
 
   $("btnClear").addEventListener("click", async function(){
