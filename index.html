@@ -180,7 +180,10 @@ code{background:var(--panel-soft);border-radius:5px;padding:1px 5px;font-size:12
     <div class="panel-head">
       <div><h2>总名单<span id="masterCount" class="badge">0</span></h2>
         <div class="muted small">未归类的条目只出现在总名单，不进入四类区块</div></div>
-      <button id="btnToggleMaster" hidden>展开全部</button>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button id="btnDedup">一键去重</button>
+        <button id="btnToggleMaster" hidden>展开全部</button>
+      </div>
     </div>
     <input type="search" id="masterSearch" class="cat-search" placeholder="搜索总名单：达人 / 领域 / 平台 / 分类">
     <div class="rows" id="masterRows"></div>
@@ -253,7 +256,11 @@ code{background:var(--panel-soft);border-radius:5px;padding:1px 5px;font-size:12
     <div class="muted small" id="quickMeta"></div></div>
     <button id="btnQuickClose" aria-label="关闭">关闭</button></div>
   <div class="quick-cats" id="quickCats"></div>
-  <div class="modal-foot"><button id="btnQuickMemo">编辑完整备忘</button></div>
+  <div class="modal-foot" style="flex-wrap:wrap;gap:8px">
+    <button id="btnQuickOut" title="把该达人移出当前类目，变为未归类">移出类目</button>
+    <button id="btnQuickDel" class="danger" title="从总名单和云端彻底删除该达人">删除此达人</button>
+    <button id="btnQuickMemo">编辑完整备忘</button>
+  </div>
 </div>
 
 <div class="tip" id="tip" role="tooltip"></div>
@@ -644,6 +651,61 @@ function deleteItem(idx){
   state.data.splice(idx, 1);
   persist();
 }
+function infoScore(it){
+  let s = 0;
+  if (acct(it) && acct(it) !== "待补充") s += 2;
+  if (it.field && it.field !== "待补充") s += 2;
+  if (it.category && state.cats.indexOf(it.category) >= 0) s += 3;
+  if (it.status && it.status !== "待补充") s += 2;
+  if (it.sampleDate) s += 2;
+  const m = it.memo || {};
+  ["cooperationTime","book","situation"].forEach(k => { if (m[k] && m[k] !== "待补充") s += 1; });
+  return s;
+}
+function mergeItem(keep, drop){
+  const kr = keep.memo || (keep.memo = {});
+  const dm = drop.memo || {};
+  ["cooperationTime","book","situation"].forEach(k => {
+    if ((!kr[k] || kr[k] === "待补充") && dm[k] && dm[k] !== "待补充") kr[k] = dm[k];
+  });
+  if (!keep.field || keep.field === "待补充") keep.field = drop.field;
+  if (!keep.account || keep.account === "待补充") keep.account = drop.account;
+  if ((!keep.platforms || keep.platforms[0] === "待补充") && drop.platforms && drop.platforms[0] !== "待补充") keep.platforms = drop.platforms.slice();
+  if ((!keep.category || state.cats.indexOf(keep.category) < 0) && state.cats.indexOf(drop.category) >= 0) keep.category = drop.category;
+  if (!keep.sampleDate && drop.sampleDate) keep.sampleDate = drop.sampleDate;
+}
+function findDuplicateGroups(){
+  const groups = {};
+  state.data.forEach((it, i) => {
+    const key = normStr(acct(it) || "");
+    if (!key || key === "待补充" || key.length < 2) return;
+    (groups[key] = groups[key] || []).push(i);
+  });
+  return Object.keys(groups).map(k => groups[k]).filter(g => g.length > 1);
+}
+function dedup(){
+  const groups = findDuplicateGroups();
+  if (!groups.length){ alert("没有发现重复的达人名"); return; }
+  const removeCount = groups.reduce((n, g) => n + (g.length - 1), 0);
+  const sample = groups.slice(0, 8).map(g => acct(state.data[g[0]]) + "（" + g.length + " 条）").join("、");
+  const msg = '【去重确认】发现 ' + groups.length + ' 个达人名重复，共 ' + removeCount +
+    ' 条多余记录。\n\n例如：' + sample + (groups.length > 8 ? " 等" : "") +
+    '\n\n规则：每个达人名只保留信息最全的一条（合并其他条目的备注/分类等信息），其余删除。\n此操作会同步到另一台设备，不可恢复。确定继续？';
+  if (!confirm(msg)) return;
+  if (!confirm("请再次确认：真的要删除这 " + removeCount + " 条重复记录吗？")) return;
+  const dropIdx = new Set();
+  groups.forEach(g => {
+    let keep = g[0];
+    g.forEach(i => { if (infoScore(state.data[i]) > infoScore(state.data[keep])) keep = i; });
+    g.forEach(i => { if (i !== keep){ mergeItem(state.data[keep], state.data[i]); dropIdx.add(i); } });
+  });
+  state.data = state.data.filter((_, i) => !dropIdx.has(i));
+  masterQuery = "";
+  const s = $("masterSearch"); if (s) s.value = "";
+  refreshAll();
+  persist();
+  alert("去重完成：删除了 " + dropIdx.size + " 条重复记录，剩余 " + state.data.length + " 条。");
+}
 function renderMaster(){
   const box = $("masterRows");
   box.innerHTML = "";
@@ -816,6 +878,29 @@ function applyQuickCat(cat){
   if (quickIdx === null || !state.data[quickIdx]) return;
   state.data[quickIdx].category = normCat(cat);
   closeQuick();
+  persist();
+}
+function quickRemoveFromCat(){
+  if (quickIdx === null || !state.data[quickIdx]) return;
+  const it = state.data[quickIdx];
+  const name = acct(it) || it.id;
+  if (state.cats.indexOf(it.category) < 0){ alert("「" + name + "」当前就是未归类"); return; }
+  if (!confirm("【移出类目】把「" + name + "」从「" + it.category + "」移出，变为未归类吗？\n名单数据会保留，只是不再属于这个类目。")) return;
+  it.category = "待补充";
+  closeQuick();
+  persist();
+}
+function quickDeleteItem(){
+  if (quickIdx === null || !state.data[quickIdx]) return;
+  const it = state.data[quickIdx];
+  const name = acct(it) || it.id;
+  if (!confirm("【删除达人】确定从总名单和云端彻底删除「" + name + "」吗？\n此操作不可恢复，会同步到另一台设备。")) return;
+  if (!confirm("请再次确认：真的要删除「" + name + "」？")) return;
+  state.data.splice(quickIdx, 1);
+  closeQuick();
+  masterQuery = "";
+  const s = $("masterSearch"); if (s) s.value = "";
+  refreshAll();
   persist();
 }
 
@@ -1369,6 +1454,8 @@ function bindEvents(){
     const b = e.target.closest("[data-quick-cat]");
     if (b) applyQuickCat(b.getAttribute("data-quick-cat"));
   });
+  $("btnQuickOut").addEventListener("click", quickRemoveFromCat);
+  $("btnQuickDel").addEventListener("click", quickDeleteItem);
   $("btnQuickMemo").addEventListener("click", function(){
     const idx = quickIdx;
     closeQuick();
@@ -1415,6 +1502,7 @@ function bindEvents(){
     masterExpanded = !masterExpanded;
     renderMaster();
   });
+  $("btnDedup").addEventListener("click", dedup);
   $("board").addEventListener("input", function(e){
     const s = e.target.closest("[data-cat-search]");
     if (!s) return;
