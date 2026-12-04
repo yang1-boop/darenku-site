@@ -321,8 +321,8 @@ const DEFAULT_STATUS_COLORS = { "待补充":"g", "无新合作":"g", "寄样中"
 const STATUS_KEY = "wb_darenku_statuses_v1";
 const STATUS_CONFIG_ID = "__statuses_config__";
 const DEFAULT_PLATFORMS = ["小红书", "抖音", "B站", "微博", "公众号"];
-const PLAT_KEY = "wb_darenku_platforms_v1";
-const PLAT_CONFIG_ID = "__platforms_config__";
+const PLAT_KEY = "wb_darenku_platforms_v2";
+const PLAT_CONFIG_ID = "__platforms_config_v2__";
 const ACTIVE_STATUSES = ["寄样中", "等待反评"];
 
 const state = {
@@ -409,15 +409,6 @@ function normalizeItem(raw, idx){
 }
 
 /* ============ 本地存储 ============ */
-function collectPlatforms(){
-  state.data.forEach(it => {
-    const ps = it && it.platforms ? it.platforms : [];
-    ps.forEach(p => {
-      p = String(p).trim();
-      if (p && p !== "待补充" && state.allPlatforms.indexOf(p) < 0) state.allPlatforms.push(p);
-    });
-  });
-}
 function loadLocal(){
   try {
     const catRaw = localStorage.getItem(CATS_KEY);
@@ -449,13 +440,11 @@ function loadLocal(){
       const arr = JSON.parse(raw);
       if (Array.isArray(arr)){
         state.data = arr.map(normalizeItem);
-        collectPlatforms();
         return;
       }
     }
   } catch(e){ /* 忽略，回退到文件数据 */ }
   state.data = clone(BLOGGER_DATA).map(normalizeItem);
-  collectPlatforms();
 }
 function saveLocal(){
   try {
@@ -491,9 +480,11 @@ function splitRows(rows){
   }
   const plRow = byId(PLAT_CONFIG_ID);
   if (plRow && Array.isArray(plRow.platforms) && plRow.platforms.length){
-    state.allPlatforms = plRow.platforms.slice();
+    state.allPlatforms = plRow.platforms.filter(p => DEFAULT_PLATFORMS.indexOf(p) >= 0 || (typeof p === "string" && p.charAt(0) !== "__"));
   }
-  return rows.filter(r => !r || [CAT_CONFIG_ID, STATUS_CONFIG_ID, PLAT_CONFIG_ID].indexOf(r.id) < 0);
+  const CONFIG_IDS = [CAT_CONFIG_ID, STATUS_CONFIG_ID, PLAT_CONFIG_ID,
+    "__cats_config__", "__statuses_config__", "__platforms_config__"];
+  return rows.filter(r => !r || (String(r.id).indexOf("__") !== 0 && CONFIG_IDS.indexOf(r.id) < 0));
 }
 
 /* ============ 云端同步 ============ */
@@ -793,7 +784,9 @@ function renderMemoPlatforms(){
   if (!box) return;
   const cur = state.data[state.selectedId];
   const selected = cur && cur.platforms ? cur.platforms : [];
-  box.innerHTML = state.allPlatforms.map(p =>
+  const list = state.allPlatforms.slice();
+  selected.forEach(p => { if (p && p !== "待补充" && list.indexOf(p) < 0) list.push(p); });
+  box.innerHTML = list.map(p =>
     '<label class="plat-chip' + (selected.indexOf(p) >= 0 ? ' on' : '') + '">' +
       '<input type="checkbox" data-plat="' + esc(p) + '"' + (selected.indexOf(p) >= 0 ? ' checked' : '') + '>' +
       esc(p) + '</label>'
@@ -1161,12 +1154,6 @@ function addParsed(arr){
       state.statuses.push(s);
       state.statusColors[s] = "g";
     }
-    const pv = raw && (raw.platforms || raw.platform) ? (raw.platforms || raw.platform) : [];
-    const plist = Array.isArray(pv) ? pv : String(pv).split(/[\/、,，]/);
-    plist.forEach(p => {
-      p = String(p).trim();
-      if (p && p !== "待补充" && state.allPlatforms.indexOf(p) < 0) state.allPlatforms.push(p);
-    });
   });
   const list = arr.map((raw, i) => normalizeItem(raw, i));
   addParsedWithCheck(list);
