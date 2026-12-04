@@ -182,6 +182,7 @@ code{background:var(--panel-soft);border-radius:5px;padding:1px 5px;font-size:12
         <div class="muted small">未归类的条目只出现在总名单，不进入四类区块</div></div>
       <button id="btnToggleMaster" hidden>展开全部</button>
     </div>
+    <input type="search" id="masterSearch" class="cat-search" placeholder="搜索总名单：达人 / 领域 / 平台 / 分类">
     <div class="rows" id="masterRows"></div>
     <div id="masterMore" class="hint" hidden></div>
     <div id="masterEmpty" class="empty" hidden>总名单为空：请点右上角「添加名单」导入（当前无任何真实博主数据）</div>
@@ -210,7 +211,7 @@ code{background:var(--panel-soft);border-radius:5px;padding:1px 5px;font-size:12
     <button id="btnImage">截图识别</button>
   </div>
   <div id="importStatus" class="import-status"></div>
-  <textarea id="pasteBox" placeholder="每行一位博主，字段顺序：平台 | 领域 | 分类 | 状态 | 寄样日期 | 合作时间 | 合作书目 | 合作情况&#10;示例占位：待补充 | 待补充 | 待补充 | 待补充 |  | 待补充 | 待补充 | 待补充&#10;平台可写多个，如：小红书 / 抖音；留空即不填写，不视为真实数据"></textarea>
+  <textarea id="pasteBox" placeholder="每行一位博主，字段顺序：达人 | 领域 | 分类 | 状态 | 寄样日期 | 合作时间 | 合作书目 | 合作情况&#10;示例占位：待补充 | 待补充 | 待补充 | 待补充 |  | 待补充 | 待补充 | 待补充&#10;第一列填达人姓名/账号（如：顿然读书）；平台请在编辑弹窗的「所在平台」里勾选"></textarea>
   <div class="hint">Excel / 截图导入后会先填到上方文本框，请核对后再点「添加名单」。分类可填：重点合作 / 新合作 / 持续沟通 / 低质达人；状态可填：无新合作 / 寄样中 / 等待反评 / 已返评。</div>
   <div class="top-actions" style="margin-top:10px;justify-content:flex-end">
     <button id="btnPasteAppend" class="primary">添加名单</button>
@@ -338,6 +339,7 @@ const MASTER_LIMIT = 8;
 const CARD_LIMIT = 12;
 const catExpanded = {};
 const catQuery = {};
+let masterQuery = "";
 const $ = id => document.getElementById(id);
 
 function esc(v){
@@ -393,8 +395,22 @@ function normalizeItem(raw, idx){
   }
   if (!Array.isArray(platforms) || !platforms.length) platforms = ["待补充"];
   const memo = o.memo && typeof o.memo === "object" ? o.memo : {};
+  // 达人名：优先用已有 account；否则从 memo.account 取；
+  // 兼容旧数据——若 platforms 里装的是达人名（非标准平台、非待补充），迁移过来并清空平台。
+  let account = o.account || memo.account || "";
+  const STD = DEFAULT_PLATFORMS;
+  const isName = p => p && p !== "待补充" && STD.indexOf(p) < 0;
+  if (!account){
+    const nameLike = platforms.filter(isName);
+    if (nameLike.length){
+      account = nameLike.join(" / ");
+      platforms = platforms.filter(p => !isName(p));
+      if (!platforms.length) platforms = ["待补充"];
+    }
+  }
   return {
     id: (o.id && o.id !== "待补充") ? String(o.id) : ("条目" + (idx + 1)),
+    account: String(account).trim() || "",
     platforms: platforms,
     field: o.field || "待补充",
     category: normCat(o.category),
@@ -406,6 +422,9 @@ function normalizeItem(raw, idx){
       situation: memo.situation || "待补充"
     }
   };
+}
+function acct(item){
+  return item && item.account ? String(item.account) : "";
 }
 
 /* ============ 本地存储 ============ */
@@ -495,6 +514,8 @@ function setSync(kind, text){
   el.innerHTML = dot + esc(text);
 }
 function toRow(it){
+  const memo = Object.assign({}, it.memo || {});
+  if (it.account) memo.account = it.account;
   return {
     id: it.id,
     platforms: it.platforms,
@@ -502,13 +523,14 @@ function toRow(it){
     category: it.category,
     status: it.status,
     sample_date: it.sampleDate || "",
-    memo: it.memo
+    memo: memo
   };
 }
 function fromRow(r){
   return {
     id: r.id,
     platforms: r.platforms,
+    account: (r.memo && r.memo.account) || "",
     field: r.field,
     category: r.category,
     status: r.status,
@@ -594,10 +616,13 @@ async function pull(){
     });
     if (!res.ok) return;
     const rows = await res.json();
+    const dataRows = splitRows(rows);
+    // 云端空但本地有数据：多半是另一设备正在「先删后传」的中间态，忽略这一帧，
+    // 避免总名单突然清空又恢复。等对方传完，下一次拉取会拿到完整数据。
+    if (!dataRows.length && state.data.length) return;
     const sig = JSON.stringify(rows);
     if (sig === cloudSig) return;
     cloudSig = sig;
-    const dataRows = splitRows(rows);
     state.data = dataRows.map(fromRow).map(normalizeItem);
     saveLocal();
     refreshAll();
@@ -623,13 +648,22 @@ function renderMaster(){
   const box = $("masterRows");
   box.innerHTML = "";
   const total = state.data.length;
-  $("masterEmpty").hidden = total > 0;
-  const sorted = state.data.slice().sort((a, b) => {
+  const q = masterQuery.trim();
+  const base = q ? state.data.filter(it => matchMaster(it, q)) : state.data.slice();
+  $("masterEmpty").hidden = base.length > 0;
+  if (q){
+    $("masterEmpty").hidden = false;
+    $("masterEmpty").textContent = base.length ? "" : "没有匹配「" + q + "」的条目";
+  } else {
+    $("masterEmpty").textContent = "总名单为空：请点右上角「添加名单」导入（当前无任何真实博主数据）";
+  }
+  const sorted = base.sort((a, b) => {
     const ua = state.cats.indexOf(a.category) < 0 ? 0 : 1;
     const ub = state.cats.indexOf(b.category) < 0 ? 0 : 1;
     return ua - ub;
   });
-  const shown = masterExpanded ? sorted : sorted.slice(0, MASTER_LIMIT);
+  const limit = q ? sorted.length : (masterExpanded ? sorted.length : MASTER_LIMIT);
+  const shown = sorted.slice(0, limit);
   shown.forEach(item => {
     const idx = state.data.indexOf(item);
     const unassigned = state.cats.indexOf(item.category) < 0;
@@ -638,7 +672,7 @@ function renderMaster(){
     row.innerHTML =
       '<div class="rid" title="点击更改类目" data-quick-idx="' + idx + '">' + (idx + 1) +
         (unassigned ? '<br><span class="unassigned-flag">还未分配</span>' : '') + '</div>' +
-      '<div><label>平台</label><input data-edit="platforms" data-idx="' + idx + '" value="' + esc(plats(item)) + '"></div>' +
+      '<div><label>达人</label><input data-edit="account" data-idx="' + idx + '" value="' + esc(acct(item)) + '" placeholder="达人姓名 / 账号"></div>' +
       '<div><label>领域</label><input data-edit="field" data-idx="' + idx + '" value="' + esc(item.field) + '"></div>' +
       '<div><label>分类</label><select data-edit="category" data-idx="' + idx + '">' +
         '<option value="待补充"' + (unassigned ? " selected" : "") + '>未归类</option>' +
@@ -655,17 +689,24 @@ function renderMaster(){
   });
   const toggle = $("btnToggleMaster");
   const more = $("masterMore");
-  const collapsed = !masterExpanded && total > MASTER_LIMIT;
-  toggle.hidden = total <= MASTER_LIMIT;
+  const collapsed = !q && !masterExpanded && total > MASTER_LIMIT;
+  toggle.hidden = !!q || total <= MASTER_LIMIT;
   toggle.textContent = masterExpanded ? "收起" : "展开全部（共 " + total + " 条）";
   more.hidden = !collapsed;
   if (collapsed) more.textContent = "当前显示前 " + MASTER_LIMIT + " 条，共 " + total + " 条。点右上角「展开全部」查看全部。";
+}
+function matchMaster(item, q){
+  if (!q) return true;
+  const ql = String(q).trim().toLowerCase();
+  if (!ql) return true;
+  const fields = [acct(item), plats(item), item.field || "", item.category || "", item.id || ""];
+  return fields.some(f => String(f).toLowerCase().indexOf(ql) >= 0);
 }
 function matchQuery(item, q){
   if (!q) return true;
   const ql = String(q).trim().toLowerCase();
   if (!ql) return true;
-  const fields = [plats(item), item.field || "", item.id || ""].map(x => String(x).toLowerCase());
+  const fields = [acct(item), plats(item), item.field || "", item.category || "", item.id || ""].map(x => String(x).toLowerCase());
   for (const f of fields){
     if (!f) continue;
     if (f.indexOf(ql) >= 0) return true;
@@ -707,9 +748,9 @@ function renderCategory(cat){
     card.className = "card " + statusClass(item.status);
     card.setAttribute("tabindex", "0");
     card.setAttribute("data-card-idx", idx);
-    card.title = "账号：" + plats(item) + " ｜ 分类：" + (item.field || "待补充");
+    card.title = "达人：" + (acct(item) || "待补充") + " ｜ 领域：" + (item.field || "待补充");
     card.innerHTML =
-      '<div class="cplat">' + esc(plats(item)) + '</div>' +
+      '<div class="cplat">' + esc(acct(item) || "待补充") + '</div>' +
       '<div class="cfield">' + esc(item.field || "待补充") + '</div>' +
       (rem.show ? '<div class="dot" data-dot-idx="' + idx + '" title=""></div>' : '');
     holder.appendChild(card);
@@ -763,7 +804,7 @@ function openQuick(idx){
   const item = state.data[idx];
   if (!item) return;
   quickIdx = idx;
-  $("quickMeta").textContent = item.id + " ｜ " + plats(item) + " ｜ " + item.category;
+  $("quickMeta").textContent = (acct(item) || item.id) + " ｜ " + item.category;
   $("quickCats").innerHTML = state.cats.map(c =>
     '<button data-quick-cat="' + esc(c) + '"' + (item.category === c ? ' class="cur"' : '') + '>' + esc(c) + '</button>'
   ).join("") + '<button data-quick-cat="待补充"' + (state.cats.indexOf(item.category) < 0 ? ' class="cur"' : '') + '>未归类</button>';
@@ -783,9 +824,10 @@ function renderMemoPlatforms(){
   const box = $("memoPlatforms");
   if (!box) return;
   const cur = state.data[state.selectedId];
-  const selected = cur && cur.platforms ? cur.platforms : [];
+  const raw = cur && cur.platforms ? cur.platforms : [];
+  // 只认真实平台候选；历史上错存进平台的达人名不显示为勾选项，也不再补进候选列表
   const list = state.allPlatforms.slice();
-  selected.forEach(p => { if (p && p !== "待补充" && list.indexOf(p) < 0) list.push(p); });
+  const selected = raw.filter(p => list.indexOf(p) >= 0);
   box.innerHTML = list.map(p =>
     '<label class="plat-chip' + (selected.indexOf(p) >= 0 ? ' on' : '') + '">' +
       '<input type="checkbox" data-plat="' + esc(p) + '"' + (selected.indexOf(p) >= 0 ? ' checked' : '') + '>' +
@@ -809,8 +851,8 @@ function openMemo(idx){
   if (!item) return;
   closeQuick();
   state.selectedId = idx;
-  $("modalTitle").textContent = "合作备忘 · " + item.id;
-  $("modalMeta").innerHTML = "领域：" + esc(item.field || "待补充") + "（领域请到总名单修改）";
+  $("modalTitle").textContent = "合作备忘 · " + (acct(item) || item.id);
+  $("modalMeta").innerHTML = "达人：" + esc(acct(item) || "待补充") + " ｜ 领域：" + esc(item.field || "待补充") + "（这两项请到总名单修改）";
   refreshMemoSelects();
   $("memoCategory").value = state.cats.indexOf(item.category) >= 0 ? item.category : "待补充";
   $("memoStatus").value = item.status;
@@ -914,7 +956,7 @@ function readExcel(file){
 function excelToText(rows){
   if (!rows || !rows.length) return "";
   const headers = rows[0].map(x => String(x == null ? "" : x).trim());
-  const keys = ["平台", "领域", "分类", "状态", "寄样日期", "合作时间", "合作书目", "合作情况"];
+  const keys = ["达人", "领域", "分类", "状态", "寄样日期", "合作时间", "合作书目", "合作情况"];
   const headerHits = keys.filter(k => headers.some(h => h === k || h.indexOf(k) >= 0)).length;
   const hasHeader = headerHits >= 2;
   let order = [0,1,2,3,4,5,6,7];
@@ -961,6 +1003,12 @@ function platsOf(it){
 function dupScore(n, o){
   let s = 0;
   if (!isPlaceholder(n.id) && !isPlaceholder(o.id) && normStr(n.id) === normStr(o.id)) s += 40;
+  // 达人名相同/相似视为重复信号
+  const na = acct(n), oa = acct(o);
+  if (na && oa){
+    if (normStr(na) === normStr(oa)) s += 40;
+    else if (strSim(na, oa) >= 0.75) s += 25;
+  }
   const np = platsOf(n), op = platsOf(o);
   if (np.length && op.length){
     let hit = 0;
@@ -1136,8 +1184,8 @@ function addParsedWithCheck(arr){
   pendingImport = arr;
   $("dupList").innerHTML = dups.map(d =>
     '<div class="dup-item">' +
-      '<div class="new">新：' + esc(d.n.id) + ' ｜ ' + esc(plats(d.n)) + ' ｜ ' + esc(d.n.field) + '</div>' +
-      '<div class="old">已存在：' + esc(d.o.id) + ' ｜ ' + esc(plats(d.o)) + ' ｜ ' + esc(d.o.field) + '</div>' +
+      '<div class="new">新：' + esc(acct(d.n) || d.n.id) + ' ｜ ' + esc(d.n.field) + '</div>' +
+      '<div class="old">已存在：' + esc(acct(d.o) || d.o.id) + ' ｜ ' + esc(d.o.field) + '</div>' +
       '<div class="score">相似度 ' + Math.round(d.score) + '%，请核对是否重复录入</div>' +
     '</div>'
   ).join("");
@@ -1171,7 +1219,8 @@ function parseInput(text){
     const get = n => (parts[n] && parts[n] !== "" ? parts[n] : "待补充");
     return normalizeItem({
       id: "条目" + (state.data.length + i + 1),
-      platforms: get(0),
+      account: get(0),
+      platforms: "待补充",
       field: get(1),
       category: get(2),
       status: get(3),
@@ -1332,16 +1381,19 @@ function bindEvents(){
     closeQuick();
   });
 
+  $("masterSearch").addEventListener("input", function(e){
+    masterQuery = e.target.value;
+    renderMaster();
+  });
+
   $("masterRows").addEventListener("change", function(e){
     const el = e.target;
     const idx = parseInt(el.getAttribute("data-idx"), 10);
     const field = el.getAttribute("data-edit");
     if (isNaN(idx) || !field || !state.data[idx]) return;
     let v = el.value;
-    if (field === "platforms"){
-      v = v.split(/[\/、,，]/).map(s => s.trim()).filter(Boolean);
-      if (!v.length) v = ["待补充"];
-      state.data[idx].platforms = v;
+    if (field === "account"){
+      state.data[idx].account = v.trim();
     } else if (field === "field"){
       state.data[idx].field = v.trim() || "待补充";
     } else if (field === "category"){
@@ -1401,7 +1453,7 @@ function bindEvents(){
     if (card){
       const item = state.data[parseInt(card.getAttribute("data-card-idx"), 10)];
       const rem = getReminder(item);
-      let html = '<b>' + esc(item.id) + '</b><br>平台：' + esc(plats(item)) + '<br>领域：' + esc(item.field || "待补充");
+      let html = '<b>' + esc(acct(item) || item.id) + '</b><br>领域：' + esc(item.field || "待补充") + '<br>平台：' + esc(plats(item));
       if (rem.text) html += '<br>' + (rem.show ? '<span class="warn">' + esc(rem.text) + '</span>' : esc(rem.text));
       showTip(html, e.clientX, e.clientY);
     }
