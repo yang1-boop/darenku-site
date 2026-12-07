@@ -90,6 +90,18 @@ label{display:block;font-size:12px;color:var(--muted);margin:0 0 4px}
 .row-btns{display:flex;gap:6px}
 .row-btns button{min-height:36px;padding:6px 9px;font-size:12px}
 @media(max-width:900px){.row{grid-template-columns:1fr 1fr}.row>*{min-width:0}}
+@media(max-width:620px){
+  body{padding:12px 12px calc(40px + env(safe-area-inset-bottom))}
+  .row{position:relative;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:10px 8px 10px 34px}
+  .row > div:nth-child(2),.row > div:nth-child(6){grid-column:1/-1}
+  .row label{font-size:11px}
+  .row .rid{position:absolute;left:6px;top:12px;width:24px;text-align:center;font-size:11px}
+  .row .unassigned-flag{display:none}
+  .row .row-btns{justify-content:flex-end}
+  .row-btns button{min-height:38px;padding:6px 10px}
+  .row input,.row select{min-height:42px;padding:5px 6px;font-size:16px}
+  .top-actions{justify-content:flex-start}
+}
 .row .rid{font-weight:600;font-size:12px;color:var(--muted);cursor:pointer}
 .row .rid:hover{color:var(--brand-deep);text-decoration:underline}
 .row.unassigned{background:#fdf5e6;border-left:4px solid var(--yellow)}
@@ -171,6 +183,9 @@ code{background:var(--panel-soft);border-radius:5px;padding:1px 5px;font-size:12
   box-shadow:0 12px 40px rgba(74,63,86,.2);padding:16px;z-index:76}
 .quick-cats{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
 .quick-cats button{min-height:38px;padding:7px 12px}
+.quick-foot{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
+.quick-foot button{min-height:32px;padding:4px 10px;font-size:12px}
+.quick-foot #btnQuickDel{border-color:#f0d5dc;background:#fff8fa;color:#c96b7f}
 .quick-cats button.cur{background:var(--brand);border-color:var(--brand);color:#fff}
 @media(max-width:620px){.quick-pop{top:56px;right:16px;left:16px;width:auto}}
 </style>
@@ -281,10 +296,9 @@ code{background:var(--panel-soft);border-radius:5px;padding:1px 5px;font-size:12
     <div class="muted small" id="quickMeta"></div></div>
     <button id="btnQuickClose" aria-label="关闭">关闭</button></div>
   <div class="quick-cats" id="quickCats"></div>
-  <div class="modal-foot" style="flex-wrap:wrap;gap:8px">
-    <button id="btnQuickOut" title="把该达人移出当前类目，变为未归类">移出类目</button>
-    <button id="btnQuickDel" class="danger" title="从总名单和云端彻底删除该达人">删除此达人</button>
-    <button id="btnQuickMemo">编辑完整备忘</button>
+  <div class="modal-foot quick-foot">
+    <button id="btnQuickDel" class="danger" title="从总名单和云端彻底删除该达人">删除达人</button>
+    <button id="btnQuickMemo" class="primary">编辑备忘</button>
   </div>
 </div>
 
@@ -297,21 +311,13 @@ code{background:var(--panel-soft);border-radius:5px;padding:1px 5px;font-size:12
     <div class="field"><label for="memoCategory">类目</label>
       <select id="memoCategory"></select></div>
     <div class="field"><label for="memoStatus">状态（决定卡片颜色）</label>
-      <div style="display:flex;gap:8px;align-items:center">
-        <select id="memoStatus" style="flex:1"></select>
-        <button id="btnAddStatus" type="button" style="white-space:nowrap">+ 新增状态</button>
-      </div></div>
-    <div class="field"><label>所在平台（可多选，也可新增）</label>
-      <div id="memoPlatforms" class="plat-chips"></div>
-      <div style="display:flex;gap:8px;margin-top:8px">
-        <input type="text" id="newPlatformName" placeholder="输入新平台名称" style="flex:1;min-width:120px">
-        <button id="btnAddPlatform" type="button">+ 新增平台</button>
-      </div></div>
+      <select id="memoStatus"></select></div>
+    <div class="field"><label>所在平台（可多选）</label>
+      <div id="memoPlatforms" class="plat-chips"></div></div>
     <div class="field"><label for="memoSample">寄样日期（红点计时起点，格式 YYYY-MM-DD；留空则不显示红点）</label>
       <input type="date" id="memoSample"></div>
-    <div class="field"><label for="memoTime">合作时间</label><input type="text" id="memoTime" placeholder="待补充（需人工录入）"></div>
-    <div class="field"><label for="memoBook">合作书目</label><input type="text" id="memoBook" placeholder="待补充（需人工录入）"></div>
-    <div class="field"><label for="memoSituation">合作情况</label><textarea id="memoSituation" placeholder="待补充（需人工录入）"></textarea></div>
+    <div class="field"><label for="memoSituation">合作情况</label>
+      <textarea id="memoSituation" placeholder="可记录合作时间、合作书目、沟通情况（需人工录入）"></textarea></div>
     <div class="modal-foot"><button id="btnCancel">取消</button><button id="btnSaveMemo" class="primary">保存</button></div>
   </div>
 </div>
@@ -988,22 +994,6 @@ function applyQuickCat(cat){
   closeQuick();
   persist();
 }
-async function quickRemoveFromCat(){
-  if (quickIdx === null || !state.data[quickIdx]) return;
-  const it = state.data[quickIdx];
-  const name = acct(it) || it.id;
-  if (state.cats.indexOf(it.category) < 0){ alert("「" + name + "」当前就是未归类"); return; }
-  const ok = await askConfirm({
-    key:"quickOut",
-    title:"移出类目",
-    message:"把「" + name + "」从「" + it.category + "」移出，变为未归类吗？\n名单数据会保留，只是不再属于这个类目。",
-    okText:"确认移出"
-  });
-  if (!ok) return;
-  it.category = "待补充";
-  closeQuick();
-  persist();
-}
 async function quickDeleteItem(){
   if (quickIdx === null || !state.data[quickIdx]) return;
   const it = state.data[quickIdx];
@@ -1038,17 +1028,11 @@ function renderMemoPlatforms(){
       esc(p) + '</label>'
   ).join("");
 }
-function addPlatformFromMemo(){
-  const el = $("newPlatformName");
-  const name = (el.value || "").trim();
-  if (!name){ alert("请输入平台名称"); return; }
-  if (state.allPlatforms.indexOf(name) < 0) state.allPlatforms.push(name);
-  el.value = "";
-  renderMemoPlatforms();
-  Array.prototype.forEach.call($("memoPlatforms").querySelectorAll("[data-plat]"), function(cb){
-    if (cb.getAttribute("data-plat") === name){ cb.checked = true; cb.parentElement.classList.add("on"); }
-  });
-  persist();
+function combinedMemoText(m){
+  const parts = [];
+  const values = [m && m.cooperationTime, m && m.book, m && m.situation];
+  values.forEach(v => { if (v && v !== "待补充") parts.push(String(v)); });
+  return parts.join("\n");
 }
 function openMemo(idx){
   const item = state.data[idx];
@@ -1061,11 +1045,8 @@ function openMemo(idx){
   $("memoCategory").value = state.cats.indexOf(item.category) >= 0 ? item.category : "待补充";
   $("memoStatus").value = item.status;
   renderMemoPlatforms();
-  $("newPlatformName").value = "";
   $("memoSample").value = item.sampleDate || "";
-  $("memoTime").value = item.memo.cooperationTime === "待补充" ? "" : item.memo.cooperationTime;
-  $("memoBook").value = item.memo.book === "待补充" ? "" : item.memo.book;
-  $("memoSituation").value = item.memo.situation === "待补充" ? "" : item.memo.situation;
+  $("memoSituation").value = combinedMemoText(item.memo);
   $("mask").classList.add("on");
 }
 function closeMemo(){ $("mask").classList.remove("on"); state.selectedId = null; }
@@ -1081,9 +1062,9 @@ function saveMemo(){
   });
   item.platforms = picked.length ? picked : ["待补充"];
   item.sampleDate = $("memoSample").value || "";
-  item.memo.cooperationTime = $("memoTime").value.trim() || "待补充";
-  item.memo.book = $("memoBook").value.trim() || "待补充";
   item.memo.situation = $("memoSituation").value.trim() || "待补充";
+  item.memo.cooperationTime = "待补充";
+  item.memo.book = "待补充";
   closeMemo();
   persist();
 }
@@ -1366,6 +1347,24 @@ function configArray(kind){
 function syncChipIndexes(box){
   Array.from(box.children).forEach((n, i) => n.setAttribute("data-index", i));
 }
+function animateReorder(box, before, dragged){
+  Array.from(box.children).forEach(n => {
+    if (n === dragged) return;
+    const old = before.get(n);
+    if (!old) return;
+    const now = n.getBoundingClientRect();
+    const dx = old.left - now.left;
+    const dy = old.top - now.top;
+    if (!dx && !dy) return;
+    n.style.transition = "none";
+    n.style.transform = "translate(" + dx + "px," + dy + "px)";
+    requestAnimationFrame(function(){
+      n.style.transition = "transform .18s ease";
+      n.style.transform = "";
+    });
+    setTimeout(function(){ n.style.transition = ""; }, 220);
+  });
+}
 function applyDomOrderToState(kind, box){
   const arr = configArray(kind);
   if (!arr || !box) return false;
@@ -1410,7 +1409,7 @@ function chipDragMove(e){
   }
   e.preventDefault();
   const now = Date.now();
-  if (now - d.lastMove < 60) return;
+  if (now - d.lastMove < 90) return;
   const box = configBox(d.kind);
   if (!box) return;
   const stack = document.elementsFromPoint
@@ -1423,9 +1422,12 @@ function chipDragMove(e){
   const from = children.indexOf(d.chip);
   const to = children.indexOf(target);
   if (from < 0 || to < 0 || from === to) return;
+  const before = new Map();
+  children.forEach(n => before.set(n, n.getBoundingClientRect()));
   if (to > from) box.insertBefore(d.chip, target.nextSibling);
   else box.insertBefore(d.chip, target);
   syncChipIndexes(box);
+  animateReorder(box, before, d.chip);
   d.moved = true;
   d.lastMove = now;
 }
@@ -1797,7 +1799,6 @@ function bindEvents(){
     const b = e.target.closest("[data-quick-cat]");
     if (b) applyQuickCat(b.getAttribute("data-quick-cat"));
   });
-  $("btnQuickOut").addEventListener("click", quickRemoveFromCat);
   $("btnQuickDel").addEventListener("click", quickDeleteItem);
   $("btnQuickMemo").addEventListener("click", function(){
     const idx = quickIdx;
@@ -1904,20 +1905,6 @@ function bindEvents(){
     if (!e.relatedTarget || !$("board").contains(e.relatedTarget)) hideTip();
   });
 
-  $("btnAddStatus").addEventListener("click", function(){
-    const name = prompt("输入新状态名称：");
-    if (!name || !name.trim()) return;
-    const n = name.trim();
-    if (state.statuses.indexOf(n) >= 0){ alert("这个状态已经存在"); return; }
-    state.statuses.push(n);
-    state.statusColors[n] = "g";
-    refreshMemoSelects();
-    $("memoStatus").value = n;
-    renderStatusList();
-    persist();
-  });
-  $("btnAddPlatform").addEventListener("click", addPlatformFromMemo);
-  $("newPlatformName").addEventListener("keydown", function(e){ if (e.key === "Enter"){ e.preventDefault(); addPlatformFromMemo(); } });
   $("memoPlatforms").addEventListener("change", function(e){
     const cb = e.target.closest("[data-plat]");
     if (!cb) return;
