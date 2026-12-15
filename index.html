@@ -79,6 +79,18 @@ label{display:block;font-size:12px;color:var(--muted);margin:0 0 4px}
 .card.y{background:#fcf5e6;border-left-color:var(--yellow)}
 .dot{position:absolute;top:7px;right:7px;width:13px;height:13px;border-radius:50%;
   background:#e5484d;border:2px solid #fff;box-shadow:0 0 0 1px #e5484d;cursor:help;z-index:2}
+.recv-badge{position:absolute;right:6px;bottom:5px;z-index:3;min-height:20px;padding:1px 7px;
+  border:1px solid #b9d9cc;background:#eaf7f1;color:#2f8a63;border-radius:999px;
+  font-size:10px;line-height:18px;cursor:pointer;white-space:nowrap}
+.recv-badge:hover{background:#d9efe4}
+.recv-btn{background:#eaf7f1;border-color:#b9d9cc;color:#2f8a63}
+.recv-btn:hover{background:#d9efe4}
+.track-badge{position:absolute;right:6px;bottom:28px;z-index:3;min-height:20px;padding:1px 7px;
+  border:1px solid #ead7a8;background:#fcf5e6;color:#9a6a12;border-radius:999px;
+  font-size:10px;line-height:18px;cursor:pointer;white-space:nowrap}
+.track-badge:hover{background:#f7e9c8}
+.track-btn{background:#fcf5e6;border-color:#ead7a8;color:#9a6a12}
+.track-btn:hover{background:#f7e9c8}
 .empty{color:var(--muted);font-size:13px;padding:18px 4px;text-align:center;border:1px dashed var(--line);border-radius:12px}
 .rows{display:flex;flex-direction:column;gap:8px;max-height:420px;overflow:auto;padding-right:4px}
 .rows::-webkit-scrollbar,.cards::-webkit-scrollbar,.cat-list::-webkit-scrollbar{width:8px;height:8px}
@@ -87,7 +99,7 @@ label{display:block;font-size:12px;color:var(--muted);margin:0 0 4px}
 .rows,.cards,.cat-list{scrollbar-width:thin;scrollbar-color:#d9c6e6 transparent}
 .row{display:grid;grid-template-columns:88px minmax(140px,1.2fr) minmax(100px,1fr) 132px 132px 164px;
   gap:8px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px}
-.row-btns{display:flex;gap:6px}
+.row-btns{display:flex;flex-wrap:wrap;gap:6px}
 .row-btns button{min-height:36px;padding:6px 9px;font-size:12px}
 @media(max-width:900px){.row{grid-template-columns:1fr 1fr}.row>*{min-width:0}}
 @media(max-width:620px){
@@ -345,13 +357,19 @@ const DATA_TEMPLATE = {
   category: "待补充",
   status: "待补充",
   sampleDate: "",
-  memo: { cooperationTime: "待补充", book: "待补充", situation: "待补充" }
+  memo: { cooperationTime: "待补充", book: "待补充", situation: "待补充", receivedConfirmed: false, trackingConfirmed: false, sampleMarkedAt: "" }
 };
 const BLOGGER_DATA = [];
 
 /* ============ 常量 ============ */
 const STORAGE_KEY = "wb_darenku_v1";
 const DEADLINE_DAYS = 14;
+const RECEIVE_DAYS = 5;
+const TRACKING_HOURS = 36;
+/* 内置状态默认色：新增/导入同名状态时沿用，避免卡片发灰 */
+const STATUS_DEFAULT_COLOR = {
+  "待补充":"g", "无新合作":"g", "寄样中":"gr", "等待反评":"r", "已返评":"y"
+};
 const DEFAULT_CATS = ["重点合作", "新合作", "持续沟通", "低质达人"];
 const CATS_KEY = "wb_darenku_cats_v1";
 const CAT_CONFIG_ID = "__cats_config__";
@@ -362,7 +380,8 @@ const STATUS_CONFIG_ID = "__statuses_config__";
 const DEFAULT_PLATFORMS = ["小红书", "抖音", "B站", "微博", "公众号"];
 const PLAT_KEY = "wb_darenku_platforms_v2";
 const PLAT_CONFIG_ID = "__platforms_config_v2__";
-const ACTIVE_STATUSES = ["寄样中", "等待反评"];
+const DEFAULT_ACTIVE_STATUSES = ["寄样中", "等待反评"];
+const ACTIVE_STATUSES = DEFAULT_ACTIVE_STATUSES.slice();
 
 const state = {
   data: [], cats: DEFAULT_CATS.slice(),
@@ -372,6 +391,8 @@ const state = {
   selectedId: null
 };
 let cloudSig = "";
+let reminderSig = "";
+let memoOpenSample = "";
 let masterExpanded = false;
 const MASTER_LIMIT = 8;
 const CARD_LIMIT = 12;
@@ -392,7 +413,8 @@ function plats(item){
   return "待补充";
 }
 function statusClass(s){
-  return state.statusColors[s] || "g";
+  if (state.statusColors[s]) return state.statusColors[s];
+  return STATUS_DEFAULT_COLOR[s] || "g";
 }
 function normStatus(s){
   if (s === "未成功合作") s = "无新合作";
@@ -401,18 +423,52 @@ function normStatus(s){
 }
 function normCat(s){ return state.cats.indexOf(s) >= 0 ? s : "待补充"; }
 
-function computeDays(sampleDate){
+function sampleDateMs(sampleDate){
   if (!sampleDate || sampleDate === "待补充") return null;
   const m = String(sampleDate).trim().match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
   if (!m) return null;
-  const sample = new Date(+m[1], +m[2] - 1, +m[3]);
-  if (isNaN(sample.getTime())) return null;
+  const t = new Date(+m[1], +m[2] - 1, +m[3]).getTime();
+  return isNaN(t) ? null : t;
+}
+function computeDays(sampleDate){
+  const sampleMs = sampleDateMs(sampleDate);
+  if (sampleMs === null) return null;
   const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  return Math.floor((today - sample) / 86400000);
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  return Math.floor((today - sampleMs) / 86400000);
+}
+/* 是否是需要寄样跟踪的状态。
+   不再只依赖 ACTIVE_STATUSES（改名/删除/跨设备同步后易失步），
+   改为「状态名命中 或 状态色为绿/红」双判定，任一即可。
+   灰色状态（如 待补充 / 无新合作）不参与提醒。 */
+/* 根据当前状态列表 + 颜色重建活动状态（红点/收样提醒依赖）
+   保留用户自定义状态：名字命中关键词或颜色为绿/红的都算 */
+function rebuildActiveStatuses(){
+  const kept = ACTIVE_STATUSES.filter(s => state.statuses.indexOf(s) >= 0);
+  state.statuses.forEach(s => {
+    if (kept.indexOf(s) >= 0) return;
+    const c = state.statusColors[s] || STATUS_DEFAULT_COLOR[s] || "g";
+    const terminal = /已返评|已反馈|已完成|已结束|已取消|无新合作|未成功合作|待补充/.test(String(s));
+    if (!terminal && (DEFAULT_ACTIVE_STATUSES.indexOf(s) >= 0 || /寄样|反评|返评|等待/.test(String(s)) || c === "gr" || c === "r")){
+      kept.push(s);
+    }
+  });
+  ACTIVE_STATUSES.splice(0, ACTIVE_STATUSES.length, ...kept);
+}
+function isTrackingStatus(s){
+  if (!s) return false;
+  const name = String(s);
+  // 终态/无合作态一律不提醒，优先级最高（避免"已返评"被 /反评/ 误命中）
+  if (/^(待补充|未成功合作|无新合作|无新合作|已返评|已反馈|已完成|已结束|已取消)$/.test(name)) return false;
+  if (/已返评|已反馈|已完成|已结束|已取消|无新合作|未成功合作/.test(name)) return false;
+  if (ACTIVE_STATUSES.indexOf(s) >= 0) return true;
+  if (/寄样|反评|返评|等待/.test(name)) return true;
+  const c = state.statusColors[s] || STATUS_DEFAULT_COLOR[s] || "g";
+  return c === "gr" || c === "r";
 }
 function getReminder(item){
-  if (ACTIVE_STATUSES.indexOf(item.status) < 0) return { show:false, text:"" };
+  if (!item) return { show:false, text:"" };
+  if (!isTrackingStatus(item.status)) return { show:false, text:"" };
   const days = computeDays(item.sampleDate);
   if (days === null) return { show:false, text:"" };
   if (days >= DEADLINE_DAYS){
@@ -422,6 +478,41 @@ function getReminder(item){
     return { show:false, days, overdue:false, text:"寄样已 " + days + " 天，距 " + DEADLINE_DAYS + " 天反评期限还剩 " + (DEADLINE_DAYS - days) + " 天" };
   }
   return { show:false, days, overdue:false, text:"寄样日期在未来（" + esc(item.sampleDate) + "），请核对" };
+}
+/* 样书发出满 5 天：提示确认达人已收到样书；确认后不再显示 */
+function getReceiveReminder(item){
+  if (!item) return { show:false, days:null };
+  if (!isTrackingStatus(item.status)) return { show:false, days:null };
+  const days = computeDays(item.sampleDate);
+  if (days === null) return { show:false, days:null };
+  if (item.memo && item.memo.receivedConfirmed === true) return { show:false, days:days };
+  return { show: days >= RECEIVE_DAYS, days:days };
+}
+/* 寄样标记满 36 小时：提示返回快递单号；确认后不再显示。
+   优先用 memo.sampleMarkedAt（保存寄样日期时写入精确时间）；
+   旧数据没有该字段时，回退到寄样日期当天 00:00 起算。 */
+function getTrackingReminder(item){
+  if (!item) return { show:false, hours:null };
+  if (!isTrackingStatus(item.status)) return { show:false, hours:null };
+  const memo = item.memo || {};
+  if (memo.trackingConfirmed === true) return { show:false, hours:null };
+  let marked = null;
+  if (memo.sampleMarkedAt){
+    const t = new Date(memo.sampleMarkedAt).getTime();
+    if (!isNaN(t)) marked = t;
+  }
+  if (marked === null) marked = sampleDateMs(item.sampleDate);
+  if (marked === null) return { show:false, hours:null };
+  const hours = Math.floor((Date.now() - marked) / 3600000);
+  return { show: hours >= TRACKING_HOURS, hours:hours };
+}
+function reminderSignature(){
+  return state.data.map(it => {
+    const t = getTrackingReminder(it);
+    const r = getReceiveReminder(it);
+    const d = getReminder(it);
+    return (t.show ? "T" : "-") + (r.show ? "R" : "-") + (d.show ? "D" : "-");
+  }).join("|");
 }
 
 /* ============ 数据归一化 ============ */
@@ -457,7 +548,10 @@ function normalizeItem(raw, idx){
     memo: {
       cooperationTime: memo.cooperationTime || "待补充",
       book: memo.book || "待补充",
-      situation: memo.situation || "待补充"
+      situation: memo.situation || "待补充",
+      receivedConfirmed: memo.receivedConfirmed === true,
+      trackingConfirmed: memo.trackingConfirmed === true,
+      sampleMarkedAt: memo.sampleMarkedAt || ""
     }
   };
 }
@@ -482,8 +576,12 @@ function loadLocal(){
       if (so && so.colors && typeof so.colors === "object"){
         state.statusColors = Object.assign({}, DEFAULT_STATUS_COLORS, so.colors);
       }
+      if (so && Array.isArray(so.active) && so.active.length){
+        ACTIVE_STATUSES.splice(0, ACTIVE_STATUSES.length, ...so.active.filter(s => state.statuses.indexOf(s) >= 0));
+      }
     }
   } catch(e){ /* 忽略，用默认状态 */ }
+  rebuildActiveStatuses();
   try {
     const plRaw = localStorage.getItem(PLAT_KEY);
     if (plRaw !== null){
@@ -507,7 +605,7 @@ function saveLocal(){
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state.data));
     localStorage.setItem(CATS_KEY, JSON.stringify(state.cats));
-    localStorage.setItem(STATUS_KEY, JSON.stringify({ list: state.statuses, colors: state.statusColors }));
+    localStorage.setItem(STATUS_KEY, JSON.stringify({ list: state.statuses, colors: state.statusColors, active: ACTIVE_STATUSES.slice() }));
     localStorage.setItem(PLAT_KEY, JSON.stringify(state.allPlatforms));
   }
   catch(e){ alert("本地保存失败，请导出 JSON 备份：" + e.message); }
@@ -518,7 +616,7 @@ function configRow(id, platforms, extraMemo){
 function configsToRows(){
   return [
     configRow(CAT_CONFIG_ID, state.cats.slice()),
-    configRow(STATUS_CONFIG_ID, state.statuses.slice(), { colors: state.statusColors }),
+    configRow(STATUS_CONFIG_ID, state.statuses.slice(), { colors: state.statusColors, active: ACTIVE_STATUSES.slice() }),
     configRow(PLAT_CONFIG_ID, state.allPlatforms.slice())
   ];
 }
@@ -534,6 +632,11 @@ function splitRows(rows){
     if (stRow.memo && stRow.memo.colors && typeof stRow.memo.colors === "object"){
       state.statusColors = Object.assign({}, DEFAULT_STATUS_COLORS, stRow.memo.colors);
     }
+    // 云端同步后重建活动状态列表，避免红点/收样提醒因跨设备改名而失效
+    if (stRow.memo && Array.isArray(stRow.memo.active) && stRow.memo.active.length){
+      ACTIVE_STATUSES.splice(0, ACTIVE_STATUSES.length, ...stRow.memo.active.filter(s => state.statuses.indexOf(s) >= 0));
+    }
+    rebuildActiveStatuses();
   }
   const plRow = byId(PLAT_CONFIG_ID);
   if (plRow && Array.isArray(plRow.platforms) && plRow.platforms.length){
@@ -705,7 +808,7 @@ const NOMORE_PREFIX = "wb_darenku_nomore_";
 let dlgResolve = null;
 let dlgKey = "";
 function canNoMore(key){
-  return !!key && key !== "clear" && key !== "restore" && key !== "restoreJson";
+  return !!key && key !== "clear" && key !== "restore" && key !== "restoreJson" && key !== "receive" && key !== "tracking";
 }
 function askConfirm(opts){
   const o = opts || {};
@@ -748,6 +851,42 @@ async function deleteItem(idx){
   });
   if (!ok) return;
   state.data.splice(idx, 1);
+  persist();
+}
+async function confirmReceived(idx){
+  const item = state.data[idx];
+  if (!item) return;
+  const recv = getReceiveReminder(item);
+  if (!recv.show) return;
+  const name = acct(item) || item.id;
+  const ok = await askConfirm({
+    key:"receive",
+    title:"确认收样",
+    message:"寄样已 " + recv.days + " 天。确认「" + name + "」已经收到样书吗？\n确认后该标识会从卡片和总名单中消失，并同步到另一台设备。",
+    okText:"确认已收样"
+  });
+  if (!ok) return;
+  if (!item.memo || typeof item.memo !== "object") item.memo = {};
+  item.memo.receivedConfirmed = true;
+  hideTip();
+  persist();
+}
+async function confirmTracking(idx){
+  const item = state.data[idx];
+  if (!item) return;
+  const tr = getTrackingReminder(item);
+  if (!tr.show) return;
+  const name = acct(item) || item.id;
+  const ok = await askConfirm({
+    key:"tracking",
+    title:"确认返回单号",
+    message:"寄样已标记 " + tr.hours + " 小时（满 " + TRACKING_HOURS + " 小时）。确认「" + name + "」的单号已经返回了吗？\n确认后该提示会从卡片和总名单中消失，并同步到另一台设备。",
+    okText:"确认已返回单号"
+  });
+  if (!ok) return;
+  if (!item.memo || typeof item.memo !== "object") item.memo = {};
+  item.memo.trackingConfirmed = true;
+  hideTip();
   persist();
 }
 function infoScore(it){
@@ -828,6 +967,8 @@ function renderMaster(){
   shown.forEach(item => {
     const idx = state.data.indexOf(item);
     const unassigned = state.cats.indexOf(item.category) < 0;
+    const recv = getReceiveReminder(item);
+    const track = getTrackingReminder(item);
     const row = document.createElement("div");
     row.className = "row" + (unassigned ? " unassigned" : "");
     row.innerHTML =
@@ -843,6 +984,8 @@ function renderMaster(){
         state.statuses.map(s => '<option value="' + s + '"' + (item.status === s ? " selected" : "") + '>' + s + '</option>').join("") +
       '</select></div>' +
       '<div><label>操作</label><div class="row-btns">' +
+        (track.show ? '<button class="track-btn" data-track-idx="' + idx + '" title="寄样已 ' + track.hours + ' 小时，请返回单号">返回单号</button>' : '') +
+        (recv.show ? '<button class="recv-btn" data-recv-idx="' + idx + '">已收样</button>' : '') +
         '<button data-memo-idx="' + idx + '">编辑</button>' +
         '<button data-del-idx="' + idx + '" class="danger">删除</button>' +
       '</div></div>';
@@ -909,6 +1052,8 @@ function renderCategory(cat){
   shown.forEach(item => {
     const idx = state.data.indexOf(item);
     const rem = getReminder(item);
+    const recv = getReceiveReminder(item);
+    const track = getTrackingReminder(item);
     const card = document.createElement("div");
     card.className = "card " + statusClass(item.status);
     card.setAttribute("tabindex", "0");
@@ -917,7 +1062,9 @@ function renderCategory(cat){
     card.innerHTML =
       '<div class="cplat">' + esc(acct(item) || "待补充") + '</div>' +
       '<div class="cfield">' + esc(item.field || "待补充") + '</div>' +
-      (rem.show ? '<div class="dot" data-dot-idx="' + idx + '" title=""></div>' : '');
+      (rem.show ? '<div class="dot" data-dot-idx="' + idx + '" title=""></div>' : '') +
+      (track.show ? '<button class="track-badge" data-track-idx="' + idx + '" title="寄样已 ' + track.hours + ' 小时，请返回单号">返回单号</button>' : '') +
+      (recv.show ? '<button class="recv-badge" data-recv-idx="' + idx + '" title="">已收样</button>' : '');
     holder.appendChild(card);
   });
   if (!expanded && list.length > CARD_LIMIT){
@@ -958,7 +1105,11 @@ function renderAllCategories(){
   ).join("");
   state.cats.forEach(renderCategory);
 }
-function refreshAll(){ renderSummary(); renderMaster(); renderLegend(); renderAllCategories(); renderCatList(); renderStatusList(); renderPlatList(); }
+function refreshAll(){
+  renderSummary(); renderMaster(); renderLegend(); renderAllCategories();
+  renderCatList(); renderStatusList(); renderPlatList();
+  reminderSig = reminderSignature();
+}
 
 /* ============ 浮层 ============ */
 function showTip(html, x, y){
@@ -1045,7 +1196,8 @@ function openMemo(idx){
   $("memoCategory").value = state.cats.indexOf(item.category) >= 0 ? item.category : "待补充";
   $("memoStatus").value = item.status;
   renderMemoPlatforms();
-  $("memoSample").value = item.sampleDate || "";
+  memoOpenSample = item.sampleDate || "";
+  $("memoSample").value = memoOpenSample;
   $("memoSituation").value = combinedMemoText(item.memo);
   $("mask").classList.add("on");
 }
@@ -1061,7 +1213,16 @@ function saveMemo(){
     if (cb.checked) picked.push(cb.getAttribute("data-plat"));
   });
   item.platforms = picked.length ? picked : ["待补充"];
-  item.sampleDate = $("memoSample").value || "";
+  const nextSample = $("memoSample").value || "";
+  // 寄样日期发生变化，视为重新标记寄样：重新计时，并清除旧的确认标志
+  if (nextSample !== memoOpenSample){
+    if (!item.memo || typeof item.memo !== "object") item.memo = {};
+    item.memo.sampleMarkedAt = nextSample ? new Date().toISOString() : "";
+    item.memo.receivedConfirmed = false;
+    item.memo.trackingConfirmed = false;
+  }
+  item.sampleDate = nextSample;
+  memoOpenSample = nextSample;
   item.memo.situation = $("memoSituation").value.trim() || "待补充";
   item.memo.cooperationTime = "待补充";
   item.memo.book = "待补充";
@@ -1262,7 +1423,12 @@ function addStatus(){
   if (!name){ alert("请输入状态名称"); return; }
   if (state.statuses.indexOf(name) >= 0){ alert("这个状态已经存在"); return; }
   state.statuses.push(name);
-  state.statusColors[name] = "g";
+  const color = STATUS_DEFAULT_COLOR[name] || "g";
+  state.statusColors[name] = color;
+  // 新增的状态若命名为寄样/反评类，或颜色为绿/红，自动纳入活动状态，确保红点生效
+  const terminal = /已返评|已反馈|已完成|已结束|已取消|无新合作|未成功合作|待补充/.test(name);
+  const wanted = !terminal && (DEFAULT_ACTIVE_STATUSES.indexOf(name) >= 0 || /寄样|反评|返评|等待/.test(name) || color === "gr" || color === "r");
+  if (wanted && ACTIVE_STATUSES.indexOf(name) < 0) ACTIVE_STATUSES.push(name);
   renderStatusList();
   refreshMemoSelects();
   persist();
@@ -1574,9 +1740,13 @@ function addParsed(arr){
     const c = raw && (raw.category || raw.cat) ? String(raw.category || raw.cat).trim() : "";
     if (c && c !== "待补充" && state.cats.indexOf(c) < 0) state.cats.push(c);
     const s = raw && raw.status ? String(raw.status).trim() : "";
-    if (s && s !== "待补充" && s !== "未成功合作" && state.statuses.indexOf(s) < 0){
-      state.statuses.push(s);
-      state.statusColors[s] = "g";
+    if (s && s !== "待补充" && s !== "未成功合作"){
+      const alias = s === "未成功合作" ? "无新合作" : s;
+      if (state.statuses.indexOf(alias) < 0){
+        state.statuses.push(alias);
+      }
+      // 同名内置状态沿用其颜色；自定义状态默认灰，可在配置面板改色
+      if (!state.statusColors[alias]) state.statusColors[alias] = STATUS_DEFAULT_COLOR[alias] || "g";
     }
   });
   const list = arr.map((raw, i) => normalizeItem(raw, i));
@@ -1585,15 +1755,17 @@ function addParsed(arr){
 function parseInput(text){
   const t = text.trim();
   if (!t) return [];
+  // 注意：这里必须返回原始对象，不能先 normalizeItem。
+  // normalizeItem 会把未注册的状态改成"待补充"，导致 addParsed 无法识别并注册新状态，卡片随后发灰。
   try {
     const j = JSON.parse(t);
-    if (Array.isArray(j)) return j.map((o, i) => normalizeItem(o, i));
-    if (j && typeof j === "object") return [normalizeItem(j, 0)];
+    if (Array.isArray(j)) return j.map(o => o);
+    if (j && typeof j === "object") return [j];
   } catch(e){ /* 按行解析 */ }
   return t.split(/\r?\n/).map(line => line.trim()).filter(Boolean).map((line, i) => {
     const parts = line.split("|").map(s => s.trim());
     const get = n => (parts[n] && parts[n] !== "" ? parts[n] : "待补充");
-    return normalizeItem({
+    return {
       id: "条目" + (state.data.length + i + 1),
       account: get(0),
       platforms: "待补充",
@@ -1602,7 +1774,7 @@ function parseInput(text){
       status: get(3),
       sampleDate: parts[4] || "",
       memo: { cooperationTime: get(5), book: get(6), situation: get(7) }
-    }, state.data.length + i);
+    };
   });
 }
 function exportJSON(){
@@ -1835,6 +2007,10 @@ function bindEvents(){
     persist();
   });
   $("masterRows").addEventListener("click", function(e){
+    const tv = e.target.closest("[data-track-idx]");
+    if (tv){ confirmTracking(parseInt(tv.getAttribute("data-track-idx"), 10)); return; }
+    const rv = e.target.closest("[data-recv-idx]");
+    if (rv){ confirmReceived(parseInt(rv.getAttribute("data-recv-idx"), 10)); return; }
     const b = e.target.closest("[data-memo-idx]");
     if (b){ openMemo(parseInt(b.getAttribute("data-memo-idx"), 10)); return; }
     const d = e.target.closest("[data-del-idx]");
@@ -1856,6 +2032,10 @@ function bindEvents(){
   });
 
   $("board").addEventListener("click", function(e){
+    const tv = e.target.closest("[data-track-idx]");
+    if (tv){ confirmTracking(parseInt(tv.getAttribute("data-track-idx"), 10)); return; }
+    const rv = e.target.closest("[data-recv-idx]");
+    if (rv){ confirmReceived(parseInt(rv.getAttribute("data-recv-idx"), 10)); return; }
     if (e.target.closest("[data-dot-idx]")) return;
     const ex = e.target.closest("[data-cat-expand]");
     if (ex){
@@ -1869,11 +2049,27 @@ function bindEvents(){
   });
   $("board").addEventListener("keydown", function(e){
     if (e.key !== "Enter" && e.key !== " ") return;
+    if (e.target.closest("[data-track-idx]")) return;
+    if (e.target.closest("[data-recv-idx]")) return;
     const c = e.target.closest("[data-card-idx]");
     if (c){ e.preventDefault(); openQuick(parseInt(c.getAttribute("data-card-idx"), 10)); }
   });
 
   $("board").addEventListener("mouseover", function(e){
+    const tv = e.target.closest("[data-track-idx]");
+    if (tv){
+      const item = state.data[parseInt(tv.getAttribute("data-track-idx"), 10)];
+      const tr = getTrackingReminder(item);
+      showTip('<b>返回单号提醒</b><br>寄样已 ' + tr.hours + ' 小时，满 ' + TRACKING_HOURS + ' 小时，请返回快递单号', e.clientX, e.clientY);
+      return;
+    }
+    const rv = e.target.closest("[data-recv-idx]");
+    if (rv){
+      const item = state.data[parseInt(rv.getAttribute("data-recv-idx"), 10)];
+      const r = getReceiveReminder(item);
+      showTip('<b>收样确认</b><br>寄样已 ' + r.days + ' 天，点击确认达人已收到样书', e.clientX, e.clientY);
+      return;
+    }
     const dot = e.target.closest("[data-dot-idx]");
     if (dot){
       const item = state.data[parseInt(dot.getAttribute("data-dot-idx"), 10)];
@@ -1887,6 +2083,8 @@ function bindEvents(){
       const rem = getReminder(item);
       let html = '<b>' + esc(acct(item) || item.id) + '</b><br>领域：' + esc(item.field || "待补充") + '<br>平台：' + esc(plats(item));
       if (rem.text) html += '<br>' + (rem.show ? '<span class="warn">' + esc(rem.text) + '</span>' : esc(rem.text));
+      const tr = getTrackingReminder(item);
+      if (tr.show) html += '<br><span class="warn">寄样已 ' + tr.hours + ' 小时，请返回快递单号</span>';
       showTip(html, e.clientX, e.clientY);
     }
   });
@@ -1923,6 +2121,10 @@ document.addEventListener("DOMContentLoaded", function(){
   bindEvents();
   initData();
   if (CLOUD_ON) setInterval(pull, PULL_INTERVAL);
+  // 每 60 秒检查一次提醒是否跨过阈值；只有状态变化时才重绘，避免打断正在输入的内容
+  setInterval(function(){
+    if (reminderSignature() !== reminderSig) refreshAll();
+  }, 60000);
 });
 </script>
 </body>
