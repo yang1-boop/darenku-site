@@ -301,7 +301,7 @@ code{background:var(--panel-soft);border-radius:5px;padding:1px 5px;font-size:12
   <div class="panel-head"><div><h2>去重对比预览</h2>
     <div class="muted small" id="dedupSummary"></div></div>
     <button id="btnDedupClose" aria-label="关闭">关闭</button></div>
-  <div class="dedup-tip">今日导入的重复组排在前面。同名条目默认勾选；名字相近但不完全相同的条目默认不勾选，需要你手动勾选才会合并。保留规则：信息更多的一条优先；信息一样时保留更早导入的一条。</div>
+  <div class="dedup-tip">今日导入的重复组排在前面。同名条目默认勾选；姓名主体相同（如“彭美春20年资深心理咨询师 / 彭美春心理咨询师”）或名字相近的条目默认不勾选，需要你手动勾选才会合并。保留规则：信息更多的一条优先；信息一样时保留更早导入的一条。</div>
   <div id="dedupList"></div>
   <div class="modal-foot">
     <button id="btnDedupKeepAll">都保留</button>
@@ -1006,7 +1006,29 @@ function buildDedupGroups(){
   Object.keys(exact).forEach(k => {
     const idxs = exact[k];
     if (idxs.length < 2) return;
-    out.push({ idxs:idxs, exact:true, score:100, keepIdx:chooseKeepIndices(idxs), today:idxs.some(i => isTodayImport(state.data[i])) });
+    out.push({ idxs:idxs, exact:true, method:"exact", score:100, keepIdx:chooseKeepIndices(idxs), today:idxs.some(i => isTodayImport(state.data[i])) });
+  });
+  const seen = new Set();
+  /* 姓名主体相同：如「彭美春20年资深心理咨询师」与「彭美春心理咨询师」 */
+  const coreMap = {};
+  state.data.forEach((it, i) => {
+    const c = nameCore(acct(it));
+    if (c.length < 2) return;
+    (coreMap[c] = coreMap[c] || []).push(i);
+  });
+  Object.keys(coreMap).forEach(c => {
+    const arr = coreMap[c];
+    for (let a = 0; a < arr.length; a++){
+      for (let b = a + 1; b < arr.length; b++){
+        const i = arr[a], j = arr[b];
+        const ni = normStr(acct(state.data[i]) || ""), nj = normStr(acct(state.data[j]) || "");
+        if (ni === nj) continue;
+        const pk = i + "-" + j;
+        if (seen.has(pk)) continue;
+        seen.add(pk);
+        out.push({ idxs:[i, j], exact:false, method:"core", score:85, keepIdx:chooseKeepIndices([i, j]), today:isTodayImport(state.data[i]) || isTodayImport(state.data[j]) });
+      }
+    }
   });
   const bucket = {};
   state.data.forEach((it, i) => {
@@ -1015,7 +1037,6 @@ function buildDedupGroups(){
     const k = n.charAt(0);
     (bucket[k] = bucket[k] || []).push(i);
   });
-  const seen = new Set();
   Object.keys(bucket).forEach(k => {
     const arr = bucket[k];
     for (let a = 0; a < arr.length; a++){
@@ -1028,7 +1049,7 @@ function buildDedupGroups(){
         const pk = i + "-" + j;
         if (seen.has(pk)) continue;
         seen.add(pk);
-        out.push({ idxs:[i, j], exact:false, score:Math.round(sim * 100), keepIdx:chooseKeepIndices([i, j]), today:isTodayImport(state.data[i]) || isTodayImport(state.data[j]) });
+        out.push({ idxs:[i, j], exact:false, method:"similar", score:Math.round(sim * 100), keepIdx:chooseKeepIndices([i, j]), today:isTodayImport(state.data[i]) || isTodayImport(state.data[j]) });
       }
     }
   });
@@ -1061,7 +1082,7 @@ function openDedupPreview(){
     '<div class="dedup-item">' +
       '<div class="dedup-head">' +
         (g.today ? '<span class="today-tag">今日导入</span>' : '') +
-        '<span>' + (g.exact ? "同名" : "相似 " + g.score + "%") + '</span>' +
+        '<span>' + (g.method === "exact" ? "同名" : (g.method === "core" ? "姓名主体相同" : "相似 " + g.score + "%")) + '</span>' +
       '</div>' +
       g.idxs.map(i => dedupRowHtml(state.data[i], i, g, gi)).join("") +
     '</div>'
@@ -1482,6 +1503,22 @@ function ocrToText(text){
 
 function isPlaceholder(v){ return v == null || v === "" || v === "待补充"; }
 function normStr(v){ return String(v == null ? "" : v).replace(/\s+/g, "").toLowerCase(); }
+/* 提取姓名主体：截掉数字/字母后的资历描述，以及常见身份后缀。
+   例：彭美春20年资深心理咨询师 → 彭美春；彭美春心理咨询师 → 彭美春。 */
+const DESC_WORDS = ["心理咨询师","家庭教育","亲子教育","资深","老师","博主","主播","读书","心理","咨询师","规划师","培训师","教练","顾问","作家","作者","医生","教授","博士","营养师","主持人","记者","编辑","工作室","官方","团队","妈妈","爸爸"];
+function nameCore(v){
+  const s = normStr(v);
+  if (!s) return "";
+  const m = s.match(/^[\u4e00-\u9fa5]+/);
+  if (!m) return s.slice(0, 4);
+  const head = m[0];
+  let cut = head.length;
+  DESC_WORDS.forEach(w => {
+    const i = head.indexOf(w);
+    if (i >= 2 && i < cut) cut = i;
+  });
+  return head.slice(0, Math.min(cut, 4));
+}
 function strSim(a, b){
   a = normStr(a); b = normStr(b);
   if (!a || !b) return 0;
@@ -1508,6 +1545,10 @@ function dupScore(n, o){
   if (na && oa){
     if (normStr(na) === normStr(oa)) s += 40;
     else if (strSim(na, oa) >= 0.75) s += 25;
+    else {
+      const ca = nameCore(na), co = nameCore(oa);
+      if (ca.length >= 2 && ca === co) s += 60;
+    }
   }
   const np = platsOf(n), op = platsOf(o);
   if (np.length && op.length){
