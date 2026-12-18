@@ -42,6 +42,12 @@ button:hover{border-color:var(--brand);background:#fdfaff}
 button.primary{background:var(--brand);border-color:var(--brand);color:#fff}
 button.primary:hover{background:var(--brand-deep);border-color:var(--brand-deep)}
 button.danger{color:#c96b7f;border-color:#f2d6dd}
+.btn-weak{min-height:30px;padding:4px 9px;font-size:12px;border-color:#eee6f2;background:#fbf9fc;color:var(--muted);font-weight:400;box-shadow:none}
+.btn-weak:hover{border-color:var(--brand);background:#fdfaff;color:var(--brand-deep)}
+.btn-weak.danger{color:#c08b97;border-color:#f3e3e7;background:#fffafb}
+.btn-weak.primary{background:#fbf9fc;border-color:#eee6f2;color:var(--brand-deep)}
+.btn-weak.primary:hover{background:#fdfaff;border-color:var(--brand)}
+@media(max-width:620px){.btn-weak{min-height:38px;padding:6px 10px}}
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,
 .card:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
 input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:#fff;
@@ -58,8 +64,9 @@ label{display:block;font-size:12px;color:var(--muted);margin:0 0 4px}
 @media(max-width:620px){.grid{grid-template-columns:1fr}}
 .cat{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);
   padding:16px;min-height:150px;box-shadow:var(--shadow);border-top:4px solid var(--brand)}
-.cat-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
-.cat-title{font-weight:600;font-size:15px;color:var(--brand-deep)}
+.cat-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;
+  padding-bottom:8px;border-bottom:1px solid var(--line)}
+.cat-title{font-weight:700;font-size:16px;letter-spacing:.3px;color:var(--brand-deep)}
 .cat-count{font-size:12px;color:var(--muted);background:var(--panel-soft);border-radius:999px;padding:2px 9px}
 .cat-search{width:100%;min-height:34px;padding:6px 9px;font-size:13px;margin:8px 0 2px}
 .cat-search.result-none{border-color:#f2d6dd;background:#fff8fa}
@@ -77,6 +84,27 @@ label{display:block;font-size:12px;color:var(--muted);margin:0 0 4px}
 .card.gr{background:#eaf7f1;border-left-color:var(--green)}
 .card.r{background:#fdeef2;border-left-color:var(--red)}
 .card.y{background:#fcf5e6;border-left-color:var(--yellow)}
+.master-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px;
+  height:360px;overflow-y:auto;overflow-x:hidden;padding:2px 8px 2px 2px;align-content:start;
+  scrollbar-width:thin;scrollbar-color:#d9c6e6 transparent}
+.master-cards.expanded{height:min(72vh,720px)}
+.master-cards::-webkit-scrollbar{width:8px}
+.master-cards::-webkit-scrollbar-thumb{background:#d9c6e6;border-radius:8px}
+.master-cards::-webkit-scrollbar-track{background:transparent}
+.mcard{position:relative;border-radius:10px;border:1px solid var(--line);border-left-width:4px;
+  min-height:68px;padding:8px 9px;cursor:pointer;background:#faf7fb;
+  display:flex;flex-direction:column;gap:3px;transition:transform .15s,box-shadow .15s}
+.mcard:hover{transform:translateY(-2px);box-shadow:0 6px 20px rgba(139,107,171,.16)}
+.mcard.g{background:#f4f1f5;border-left-color:var(--gray)}
+.mcard.gr{background:#eaf7f1;border-left-color:var(--green)}
+.mcard.r{background:#fdeef2;border-left-color:var(--red)}
+.mcard.y{background:#fcf5e6;border-left-color:var(--yellow)}
+.mcard .midx{position:absolute;left:5px;top:6px;font-size:10px;color:var(--muted);width:18px;text-align:center}
+.mcard .cplat{padding-left:18px;font-size:13px;font-weight:600;line-height:1.35;word-break:break-all}
+.mcard .cfield{font-size:11px;color:var(--muted);padding-left:18px;margin-top:auto}
+.mcard .unassigned-flag{position:absolute;left:5px;bottom:5px;font-size:9px;padding:0 4px;line-height:14px}
+@media(max-width:620px){.master-cards{grid-template-columns:repeat(auto-fill,minmax(46%,1fr));height:320px}
+  .master-cards.expanded{height:65vh}}
 .dot{position:absolute;top:7px;right:7px;width:13px;height:13px;border-radius:50%;
   background:#e5484d;border:2px solid #fff;box-shadow:0 0 0 1px #e5484d;cursor:help;z-index:2}
 .recv-badge{position:absolute;right:6px;bottom:5px;z-index:3;min-height:20px;padding:1px 7px;
@@ -240,11 +268,11 @@ code{background:var(--panel-soft);border-radius:5px;padding:1px 5px;font-size:12
       <div class="muted small">总名单 <span id="totalCount" class="badge">0</span> · <span id="syncState"><i class="sync-dot off"></i>本地模式</span></div>
     </div>
     <div class="top-actions">
-      <button id="btnImport" class="primary" aria-expanded="false">添加名单</button>
-      <button id="btnCats">分类 / 状态 / 平台</button>
-      <button id="btnExport">导出 JSON 备份</button>
-      <button id="btnRestore">从 JSON 恢复</button>
-      <button id="btnClear" class="danger">清空本地数据</button>
+      <button id="btnImport" class="btn-weak primary" aria-expanded="false">添加名单</button>
+      <button id="btnCats" class="btn-weak">分类 / 状态 / 平台</button>
+      <button id="btnExport" class="btn-weak">导出 JSON 备份</button>
+      <button id="btnRestore" class="btn-weak">从 JSON 恢复</button>
+      <button id="btnClear" class="btn-weak danger">清空本地数据</button>
       <input type="file" id="restoreInput" accept=".json,.txt" style="display:none">
     </div>
   </div>
@@ -253,12 +281,12 @@ code{background:var(--panel-soft);border-radius:5px;padding:1px 5px;font-size:12
     <div class="panel-head">
       <div><h2>总名单<span id="masterCount" class="badge">0</span></h2></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button id="btnDedup">一键去重</button>
-        <button id="btnToggleMaster" hidden>展开全部</button>
+        <button id="btnDedup" class="btn-weak">一键去重</button>
+        <button id="btnToggleMaster" class="btn-weak" hidden>展开全部</button>
       </div>
     </div>
     <input type="search" id="masterSearch" class="cat-search" placeholder="搜索总名单：达人 / 领域 / 平台 / 分类">
-    <div class="rows" id="masterRows"></div>
+    <div class="master-cards" id="masterRows"></div>
     <div id="masterMore" class="hint" hidden></div>
     <div id="masterEmpty" class="empty" hidden>总名单为空：可点右上角「从 JSON 恢复」载入备份，或点「添加名单」导入</div>
   </section>
@@ -355,13 +383,17 @@ code{background:var(--panel-soft);border-radius:5px;padding:1px 5px;font-size:12
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
     <div class="modal-head"><h2 id="modalTitle">合作备忘</h2><button id="btnClose" aria-label="关闭">关闭</button></div>
     <div id="modalMeta" class="muted small" style="margin-bottom:12px"></div>
+    <div class="field"><label for="memoAccount">达人</label>
+      <input type="text" id="memoAccount" placeholder="达人姓名 / 账号"></div>
+    <div class="field"><label for="memoField">领域</label>
+      <input type="text" id="memoField" placeholder="如：美妆 / 母婴 / 知识"></div>
     <div class="field"><label for="memoCategory">类目</label>
       <select id="memoCategory"></select></div>
     <div class="field"><label for="memoStatus">状态（决定卡片颜色）</label>
       <select id="memoStatus"></select></div>
     <div class="field"><label>所在平台（可多选）</label>
       <div id="memoPlatforms" class="plat-chips"></div></div>
-    <div class="field"><label for="memoSample">寄样日期（红点计时起点，格式 YYYY-MM-DD；留空则不显示红点）</label>
+    <div class="field"><label for="memoSample">寄样日期（红点计时起点，留空则不显示红点）</label>
       <input type="date" id="memoSample"></div>
     <div class="field"><label for="memoSituation">合作情况</label>
       <textarea id="memoSituation" placeholder="可记录合作时间、合作书目、沟通情况（需人工录入）"></textarea></div>
@@ -1137,42 +1169,34 @@ function renderMaster(){
     const ub = state.cats.indexOf(b.category) < 0 ? 0 : 1;
     return ua - ub;
   });
-  const limit = q ? sorted.length : (masterExpanded ? sorted.length : MASTER_LIMIT);
-  const shown = sorted.slice(0, limit);
+  box.classList.toggle("expanded", masterExpanded);
+  const shown = sorted.slice();
   shown.forEach(item => {
     const idx = state.data.indexOf(item);
     const unassigned = state.cats.indexOf(item.category) < 0;
+    const rem = getReminder(item);
     const recv = getReceiveReminder(item);
     const track = getTrackingReminder(item);
-    const row = document.createElement("div");
-    row.className = "row" + (unassigned ? " unassigned" : "");
-    row.innerHTML =
-      '<div class="rid" title="点击更改类目" data-quick-idx="' + idx + '">' + (idx + 1) +
-        (unassigned ? '<br><span class="unassigned-flag">还未分配</span>' : '') + '</div>' +
-      '<div><label>达人</label><input data-edit="account" data-idx="' + idx + '" value="' + esc(acct(item)) + '" placeholder="达人姓名 / 账号"></div>' +
-      '<div><label>领域</label><input data-edit="field" data-idx="' + idx + '" value="' + esc(item.field) + '"></div>' +
-      '<div><label>分类</label><select data-edit="category" data-idx="' + idx + '">' +
-        '<option value="待补充"' + (unassigned ? " selected" : "") + '>未归类</option>' +
-        state.cats.map(c => '<option value="' + c + '"' + (item.category === c ? " selected" : "") + '>' + c + '</option>').join("") +
-      '</select></div>' +
-      '<div><label>状态</label><select data-edit="status" data-idx="' + idx + '">' +
-        state.statuses.map(s => '<option value="' + s + '"' + (item.status === s ? " selected" : "") + '>' + s + '</option>').join("") +
-      '</select></div>' +
-      '<div><label>操作</label><div class="row-btns">' +
-        (track.show ? '<button class="track-btn" data-track-idx="' + idx + '" title="寄样已 ' + track.hours + ' 小时，请返回单号">返回单号</button>' : '') +
-        (recv.show ? '<button class="recv-btn" data-recv-idx="' + idx + '">已收样</button>' : '') +
-        '<button data-memo-idx="' + idx + '">编辑</button>' +
-        '<button data-del-idx="' + idx + '" class="danger">删除</button>' +
-      '</div></div>';
-    box.appendChild(row);
+    const card = document.createElement("div");
+    card.className = "mcard " + statusClass(item.status);
+    card.setAttribute("data-mcard-idx", idx);
+    card.setAttribute("tabindex", "0");
+    card.title = "达人：" + (acct(item) || "待补充") + " ｜ 领域：" + (item.field || "待补充") + " ｜ 右键/长按编辑全部";
+    card.innerHTML =
+      '<div class="midx">' + (idx + 1) + '</div>' +
+      '<div class="cplat">' + esc(acct(item) || item.id || "待补充") + '</div>' +
+      '<div class="cfield">' + esc(item.field || "待补充") + '</div>' +
+      (unassigned ? '<span class="unassigned-flag">未分配</span>' : '') +
+      (rem.show ? '<div class="dot" data-dot-idx="' + idx + '" title=""></div>' : '') +
+      (track.show ? '<button class="track-badge" data-track-idx="' + idx + '" title="寄样已 ' + track.hours + ' 小时，请返回单号">返回单号</button>' : '') +
+      (recv.show ? '<button class="recv-badge" data-recv-idx="' + idx + '" title="">已收样</button>' : '');
+    box.appendChild(card);
   });
   const toggle = $("btnToggleMaster");
-  const more = $("masterMore");
-  const collapsed = !q && !masterExpanded && total > MASTER_LIMIT;
   toggle.hidden = !!q || total <= MASTER_LIMIT;
   toggle.textContent = masterExpanded ? "收起" : "展开全部（共 " + total + " 条）";
-  more.hidden = !collapsed;
-  if (collapsed) more.textContent = "当前显示前 " + MASTER_LIMIT + " 条，共 " + total + " 条。点右上角「展开全部」查看全部。";
+  const more = $("masterMore");
+  if (more){ more.hidden = true; more.textContent = ""; }
 }
 function matchMaster(item, q){
   if (!q) return true;
@@ -1314,6 +1338,56 @@ function openQuick(idx){
   hideTip();
 }
 function closeQuick(){ $("quickPop").hidden = true; quickIdx = null; }
+let pressTimer = null;
+let pressStart = null;
+let longPressFired = false;
+let clickSuppressUntil = 0;
+function suppressClick(){ clickSuppressUntil = Date.now() + 700; }
+function isClickSuppressed(){ return Date.now() < clickSuppressUntil; }
+function openFullEdit(idx){
+  suppressClick();
+  closeQuick();
+  openMemo(idx);
+}
+function cardIndexFromEvent(e){
+  if (e.target.closest("button")) return null;
+  const el = e.target.closest("[data-mcard-idx],[data-card-idx]");
+  if (!el) return null;
+  const raw = el.getAttribute("data-mcard-idx") || el.getAttribute("data-card-idx");
+  const idx = parseInt(raw, 10);
+  return isNaN(idx) ? null : idx;
+}
+function onCardContextMenu(e){
+  const idx = cardIndexFromEvent(e);
+  if (idx === null) return;
+  e.preventDefault();
+  openFullEdit(idx);
+}
+function startCardPress(e){
+  if (e.pointerType && e.pointerType !== "touch" && e.pointerType !== "pen") return;
+  const idx = cardIndexFromEvent(e);
+  if (idx === null) return;
+  longPressFired = false;
+  pressStart = { x:e.clientX, y:e.clientY, idx:idx };
+  clearTimeout(pressTimer);
+  pressTimer = setTimeout(function(){
+    longPressFired = true;
+    openFullEdit(pressStart.idx);
+  }, 520);
+}
+function moveCardPress(e){
+  if (!pressStart) return;
+  if (Math.abs(e.clientX - pressStart.x) > 10 || Math.abs(e.clientY - pressStart.y) > 10){
+    clearTimeout(pressTimer);
+    pressStart = null;
+  }
+}
+function endCardPress(){
+  if (pressStart) clearTimeout(pressTimer);
+  if (longPressFired) suppressClick();
+  pressStart = null;
+  longPressFired = false;
+}
 function applyQuickCat(cat){
   if (quickIdx === null || !state.data[quickIdx]) return;
   state.data[quickIdx].category = normCat(cat);
@@ -1365,8 +1439,10 @@ function openMemo(idx){
   if (!item) return;
   closeQuick();
   state.selectedId = idx;
-  $("modalTitle").textContent = "合作备忘 · " + (acct(item) || item.id);
-  $("modalMeta").innerHTML = "达人：" + esc(acct(item) || "待补充") + " ｜ 领域：" + esc(item.field || "待补充") + "（这两项请到总名单修改）";
+  $("modalTitle").textContent = acct(item) || item.id;
+  $("modalMeta").innerHTML = "序号 " + (idx + 1) + (item.memo && item.memo.importDate ? " ｜ 导入日期 " + esc(item.memo.importDate) : "");
+  $("memoAccount").value = acct(item);
+  $("memoField").value = item.field && item.field !== "待补充" ? item.field : "";
   refreshMemoSelects();
   $("memoCategory").value = state.cats.indexOf(item.category) >= 0 ? item.category : "待补充";
   $("memoStatus").value = item.status;
@@ -1381,6 +1457,10 @@ function saveMemo(){
   const idx = state.selectedId;
   if (idx === null || !state.data[idx]) return;
   const item = state.data[idx];
+  if (!item.memo || typeof item.memo !== "object") item.memo = {};
+  item.account = $("memoAccount").value.trim();
+  item.memo.account = item.account;
+  item.field = $("memoField").value.trim() || "待补充";
   item.category = normCat($("memoCategory").value);
   item.status = normStatus($("memoStatus").value);
   const picked = [];
@@ -2211,17 +2291,22 @@ function bindEvents(){
     persist();
   });
   $("masterRows").addEventListener("click", function(e){
+    if (isClickSuppressed()) return;
     const tv = e.target.closest("[data-track-idx]");
     if (tv){ confirmTracking(parseInt(tv.getAttribute("data-track-idx"), 10)); return; }
     const rv = e.target.closest("[data-recv-idx]");
     if (rv){ confirmReceived(parseInt(rv.getAttribute("data-recv-idx"), 10)); return; }
-    const b = e.target.closest("[data-memo-idx]");
-    if (b){ openMemo(parseInt(b.getAttribute("data-memo-idx"), 10)); return; }
-    const d = e.target.closest("[data-del-idx]");
-    if (d){ deleteItem(parseInt(d.getAttribute("data-del-idx"), 10)); return; }
-    const q = e.target.closest("[data-quick-idx]");
-    if (q) openQuick(parseInt(q.getAttribute("data-quick-idx"), 10));
+    const mc = e.target.closest("[data-mcard-idx]");
+    if (mc){ openQuick(parseInt(mc.getAttribute("data-mcard-idx"), 10)); return; }
   });
+  $("masterRows").addEventListener("contextmenu", onCardContextMenu);
+  $("board").addEventListener("contextmenu", onCardContextMenu);
+  $("masterRows").addEventListener("pointerdown", startCardPress);
+  $("board").addEventListener("pointerdown", startCardPress);
+  document.addEventListener("pointermove", moveCardPress);
+  document.addEventListener("pointerup", endCardPress);
+  document.addEventListener("pointercancel", endCardPress);
+
   $("btnToggleMaster").addEventListener("click", function(){
     masterExpanded = !masterExpanded;
     renderMaster();
@@ -2239,6 +2324,7 @@ function bindEvents(){
   });
 
   $("board").addEventListener("click", function(e){
+    if (isClickSuppressed()) return;
     const tv = e.target.closest("[data-track-idx]");
     if (tv){ confirmTracking(parseInt(tv.getAttribute("data-track-idx"), 10)); return; }
     const rv = e.target.closest("[data-recv-idx]");
@@ -2292,6 +2378,7 @@ function bindEvents(){
       if (rem.text) html += '<br>' + (rem.show ? '<span class="warn">' + esc(rem.text) + '</span>' : esc(rem.text));
       const tr = getTrackingReminder(item);
       if (tr.show) html += '<br><span class="warn">寄样已 ' + tr.hours + ' 小时，请返回快递单号</span>';
+      html += '<br><span style="opacity:.75">右键 / 长按编辑</span>';
       showTip(html, e.clientX, e.clientY);
     }
   });
@@ -2308,6 +2395,48 @@ function bindEvents(){
   });
   $("board").addEventListener("mouseout", function(e){
     if (!e.relatedTarget || !$("board").contains(e.relatedTarget)) hideTip();
+  });
+
+  $("masterRows").addEventListener("mouseover", function(e){
+    const tv = e.target.closest("[data-track-idx]");
+    if (tv){
+      const item = state.data[parseInt(tv.getAttribute("data-track-idx"), 10)];
+      const tr = getTrackingReminder(item);
+      showTip('<b>返回单号提醒</b><br>寄样已 ' + tr.hours + ' 小时，满 ' + TRACKING_HOURS + ' 小时，请返回快递单号', e.clientX, e.clientY);
+      return;
+    }
+    const rv = e.target.closest("[data-recv-idx]");
+    if (rv){
+      const item = state.data[parseInt(rv.getAttribute("data-recv-idx"), 10)];
+      const r = getReceiveReminder(item);
+      showTip('<b>收样确认</b><br>寄样已 ' + r.days + ' 天，点击确认达人已收到样书', e.clientX, e.clientY);
+      return;
+    }
+    const card = e.target.closest("[data-mcard-idx]");
+    if (card){
+      const item = state.data[parseInt(card.getAttribute("data-mcard-idx"), 10)];
+      const rem = getReminder(item);
+      let html = '<b>' + esc(acct(item) || item.id) + '</b><br>领域：' + esc(item.field || "待补充") + '<br>平台：' + esc(plats(item));
+      if (rem.text) html += '<br>' + (rem.show ? '<span class="warn">' + esc(rem.text) + '</span>' : esc(rem.text));
+      const tr = getTrackingReminder(item);
+      if (tr.show) html += '<br><span class="warn">寄样已 ' + tr.hours + ' 小时，请返回快递单号</span>';
+      html += '<br><span style="opacity:.75">右键 / 长按编辑</span>';
+      showTip(html, e.clientX, e.clientY);
+    }
+  });
+  $("masterRows").addEventListener("mousemove", function(e){
+    if ($("tip").style.display === "block"){
+      const t = $("tip");
+      const w = t.offsetWidth, h = t.offsetHeight;
+      let left = e.clientX + 14, top = e.clientY + 14;
+      if (left + w > window.innerWidth - 10) left = e.clientX - w - 14;
+      if (top + h > window.innerHeight - 10) top = e.clientY - h - 14;
+      t.style.left = Math.max(8, left) + "px";
+      t.style.top = Math.max(8, top) + "px";
+    }
+  });
+  $("masterRows").addEventListener("mouseout", function(e){
+    if (!e.relatedTarget || !$("masterRows").contains(e.relatedTarget)) hideTip();
   });
 
   $("memoPlatforms").addEventListener("change", function(e){
