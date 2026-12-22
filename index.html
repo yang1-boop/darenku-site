@@ -73,7 +73,7 @@ label{display:block;font-size:12px;color:var(--muted);margin:0 0 4px}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:7px;
   max-height:260px;overflow:auto;padding-right:3px;align-content:start}
 .card{position:relative;border-radius:10px;border:1px solid var(--line);border-left-width:4px;
-  min-height:60px;padding:7px 8px;cursor:pointer;background:#faf7fb;display:flex;flex-direction:column;gap:2px;
+  min-height:68px;padding:7px 8px;cursor:pointer;background:#faf7fb;display:flex;flex-direction:column;gap:2px;
   transition:transform .15s,box-shadow .15s}
 .card:hover{transform:translateY(-2px);box-shadow:0 6px 20px rgba(139,107,171,.16)}
 .card .cid{display:none}
@@ -85,14 +85,14 @@ label{display:block;font-size:12px;color:var(--muted);margin:0 0 4px}
 .card.r{background:#fdeef2;border-left-color:var(--red)}
 .card.y{background:#fcf5e6;border-left-color:var(--yellow)}
 .master-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px;
-  height:360px;overflow-y:auto;overflow-x:hidden;padding:2px 8px 2px 2px;align-content:start;
+  height:245px;overflow-y:auto;overflow-x:hidden;padding:2px 8px 2px 2px;align-content:start;
   scrollbar-width:thin;scrollbar-color:#d9c6e6 transparent}
-.master-cards.expanded{height:min(72vh,720px)}
+.master-cards.expanded{height:min(56vh,440px)}
 .master-cards::-webkit-scrollbar{width:8px}
 .master-cards::-webkit-scrollbar-thumb{background:#d9c6e6;border-radius:8px}
 .master-cards::-webkit-scrollbar-track{background:transparent}
 .mcard{position:relative;border-radius:10px;border:1px solid var(--line);border-left-width:4px;
-  min-height:68px;padding:8px 9px;cursor:pointer;background:#faf7fb;
+  min-height:76px;padding:8px 9px;cursor:pointer;background:#faf7fb;
   display:flex;flex-direction:column;gap:3px;transition:transform .15s,box-shadow .15s}
 .mcard:hover{transform:translateY(-2px);box-shadow:0 6px 20px rgba(139,107,171,.16)}
 .mcard.g{background:#f4f1f5;border-left-color:var(--gray)}
@@ -103,8 +103,8 @@ label{display:block;font-size:12px;color:var(--muted);margin:0 0 4px}
 .mcard .cplat{padding-left:18px;font-size:13px;font-weight:600;line-height:1.35;word-break:break-all}
 .mcard .cfield{font-size:11px;color:var(--muted);padding-left:18px;margin-top:auto}
 .mcard .unassigned-flag{position:absolute;left:5px;bottom:5px;font-size:9px;padding:0 4px;line-height:14px}
-@media(max-width:620px){.master-cards{grid-template-columns:repeat(auto-fill,minmax(46%,1fr));height:320px}
-  .master-cards.expanded{height:65vh}}
+@media(max-width:620px){.master-cards{grid-template-columns:repeat(auto-fill,minmax(46%,1fr));height:210px}
+  .master-cards.expanded{height:50vh}}
 .dot{position:absolute;top:7px;right:7px;width:13px;height:13px;border-radius:50%;
   background:#e5484d;border:2px solid #fff;box-shadow:0 0 0 1px #e5484d;cursor:help;z-index:2}
 .recv-badge{position:absolute;right:6px;bottom:5px;z-index:3;min-height:20px;padding:1px 7px;
@@ -119,6 +119,12 @@ label{display:block;font-size:12px;color:var(--muted);margin:0 0 4px}
 .track-badge:hover{background:#f7e9c8}
 .track-btn{background:#fcf5e6;border-color:#ead7a8;color:#9a6a12}
 .track-btn:hover{background:#f7e9c8}
+.followup-badge{position:absolute;left:6px;bottom:26px;z-index:3;min-height:20px;padding:1px 7px;
+  border:1px solid #dcccef;background:#f3eaf8;color:#8b6bab;border-radius:999px;
+  font-size:10px;line-height:18px;cursor:pointer;white-space:nowrap}
+.followup-badge:hover{background:#e9dbf3}
+.followup-btn{background:#f3eaf8;border-color:#dcccef;color:#8b6bab}
+.followup-btn:hover{background:#e9dbf3}
 .empty{color:var(--muted);font-size:13px;padding:18px 4px;text-align:center;border:1px dashed var(--line);border-radius:12px}
 .rows{display:flex;flex-direction:column;gap:8px;max-height:420px;overflow:auto;padding-right:4px}
 .rows::-webkit-scrollbar,.cards::-webkit-scrollbar,.cat-list::-webkit-scrollbar{width:8px;height:8px}
@@ -159,6 +165,12 @@ label{display:block;font-size:12px;color:var(--muted);margin:0 0 4px}
 .modal-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
 .modal-head h2{color:var(--brand-deep)}
 .field{margin-bottom:12px}
+.field-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.field-row .field{margin-bottom:12px;min-width:0}
+.follow-row{display:flex;gap:8px;align-items:center}
+.follow-row #memoFollowText{flex:1;min-width:0}
+.follow-row #memoFollowDate{width:150px;flex:none}
+@media(max-width:620px){.follow-row{flex-direction:column;align-items:stretch}.follow-row #memoFollowDate{width:100%}}
 .modal-foot{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
 code{background:var(--panel-soft);border-radius:5px;padding:1px 5px;font-size:12px}
 .legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--muted);margin:0 0 12px;padding:2px 4px}
@@ -383,18 +395,27 @@ code{background:var(--panel-soft);border-radius:5px;padding:1px 5px;font-size:12
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
     <div class="modal-head"><h2 id="modalTitle">合作备忘</h2><button id="btnClose" aria-label="关闭">关闭</button></div>
     <div id="modalMeta" class="muted small" style="margin-bottom:12px"></div>
-    <div class="field"><label for="memoAccount">达人</label>
-      <input type="text" id="memoAccount" placeholder="达人姓名 / 账号"></div>
-    <div class="field"><label for="memoField">领域</label>
-      <input type="text" id="memoField" placeholder="如：美妆 / 母婴 / 知识"></div>
-    <div class="field"><label for="memoCategory">类目</label>
-      <select id="memoCategory"></select></div>
-    <div class="field"><label for="memoStatus">状态（决定卡片颜色）</label>
-      <select id="memoStatus"></select></div>
+    <div class="field-row">
+      <div class="field"><label for="memoAccount">达人</label>
+        <input type="text" id="memoAccount" placeholder="达人姓名 / 账号"></div>
+      <div class="field"><label for="memoField">领域</label>
+        <input type="text" id="memoField" placeholder="如：美妆 / 母婴 / 知识"></div>
+    </div>
+    <div class="field-row">
+      <div class="field"><label for="memoCategory">类目</label>
+        <select id="memoCategory"></select></div>
+      <div class="field"><label for="memoStatus">状态（决定卡片颜色）</label>
+        <select id="memoStatus"></select></div>
+    </div>
     <div class="field"><label>所在平台（可多选）</label>
       <div id="memoPlatforms" class="plat-chips"></div></div>
     <div class="field"><label for="memoSample">寄样日期（红点计时起点，留空则不显示红点）</label>
       <input type="date" id="memoSample"></div>
+    <div class="field"><label for="memoFollowText">提醒事项</label>
+      <div class="follow-row">
+        <input type="text" id="memoFollowText" placeholder="留空则显示「跟进达人」">
+        <input type="date" id="memoFollowDate" title="到期日">
+      </div></div>
     <div class="field"><label for="memoSituation">合作情况</label>
       <textarea id="memoSituation" placeholder="可记录合作时间、合作书目、沟通情况（需人工录入）"></textarea></div>
     <div class="modal-foot"><button id="btnCancel">取消</button><button id="btnSaveMemo" class="primary">保存</button></div>
@@ -424,7 +445,7 @@ const DATA_TEMPLATE = {
   category: "待补充",
   status: "待补充",
   sampleDate: "",
-  memo: { cooperationTime: "待补充", book: "待补充", situation: "待补充", receivedConfirmed: false, trackingConfirmed: false, sampleMarkedAt: "" }
+  memo: { cooperationTime: "待补充", book: "待补充", situation: "待补充", receivedConfirmed: false, trackingConfirmed: false, sampleMarkedAt: "", followUpDate: "", followUpText: "", followUpDone: false }
 };
 const BLOGGER_DATA = [];
 
@@ -573,12 +594,31 @@ function getTrackingReminder(item){
   const hours = Math.floor((Date.now() - marked) / 3600000);
   return { show: hours >= TRACKING_HOURS, hours:hours };
 }
+/* 跟进提醒：到期当天起卡片显示「待跟进」，点确认后消失。
+   未到期不显示标志，但悬停可见已设置的提醒。 */
+function getFollowUpReminder(item){
+  const empty = { show:false, scheduled:false, days:null, text:"" };
+  if (!item || !item.memo) return empty;
+  const m = item.memo;
+  const due = sampleDateMs(m.followUpDate);
+  if (due === null) return empty;
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const days = Math.floor((today - due) / 86400000);
+  return {
+    show: m.followUpDone !== true && days >= 0,
+    scheduled: m.followUpDone !== true,
+    days:days,
+    text: m.followUpText || "跟进达人"
+  };
+}
 function reminderSignature(){
   return state.data.map(it => {
     const t = getTrackingReminder(it);
     const r = getReceiveReminder(it);
     const d = getReminder(it);
-    return (t.show ? "T" : "-") + (r.show ? "R" : "-") + (d.show ? "D" : "-");
+    const f = getFollowUpReminder(it);
+    return (t.show ? "T" : "-") + (r.show ? "R" : "-") + (d.show ? "D" : "-") + (f.show ? "F" : "-");
   }).join("|");
 }
 
@@ -619,6 +659,9 @@ function normalizeItem(raw, idx){
       receivedConfirmed: memo.receivedConfirmed === true,
       trackingConfirmed: memo.trackingConfirmed === true,
       sampleMarkedAt: memo.sampleMarkedAt || "",
+      followUpDate: memo.followUpDate || "",
+      followUpText: memo.followUpText || "",
+      followUpDone: memo.followUpDone === true,
       importBatch: memo.importBatch || "",
       importDate: memo.importDate || "",
       importSeq: Number(memo.importSeq) || 0
@@ -878,7 +921,7 @@ const NOMORE_PREFIX = "wb_darenku_nomore_";
 let dlgResolve = null;
 let dlgKey = "";
 function canNoMore(key){
-  return !!key && key !== "clear" && key !== "restore" && key !== "restoreJson" && key !== "receive" && key !== "tracking";
+  return !!key && key !== "clear" && key !== "restore" && key !== "restoreJson" && key !== "receive" && key !== "tracking" && key !== "followup";
 }
 function askConfirm(opts){
   const o = opts || {};
@@ -956,6 +999,26 @@ async function confirmTracking(idx){
   if (!ok) return;
   if (!item.memo || typeof item.memo !== "object") item.memo = {};
   item.memo.trackingConfirmed = true;
+  hideTip();
+  persist();
+}
+async function confirmFollowUp(idx){
+  const item = state.data[idx];
+  if (!item) return;
+  const fu = getFollowUpReminder(item);
+  if (!fu.show) return;
+  const name = acct(item) || item.id;
+  const ok = await askConfirm({
+    key:"followup",
+    title:"完成跟进提醒",
+    message:"提醒事项：" + fu.text + "\n设定日期：" + esc(item.memo.followUpDate) +
+      (fu.days > 0 ? "\n已到期 " + fu.days + " 天" : "\n今天到期") +
+      "\n\n确认「" + name + "」已经跟进过了吗？确认后标志消失并同步到另一台设备。",
+    okText:"确认已跟进"
+  });
+  if (!ok) return;
+  if (!item.memo || typeof item.memo !== "object") item.memo = {};
+  item.memo.followUpDone = true;
   hideTip();
   persist();
 }
@@ -1177,6 +1240,7 @@ function renderMaster(){
     const rem = getReminder(item);
     const recv = getReceiveReminder(item);
     const track = getTrackingReminder(item);
+    const fu = getFollowUpReminder(item);
     const card = document.createElement("div");
     card.className = "mcard " + statusClass(item.status);
     card.setAttribute("data-mcard-idx", idx);
@@ -1189,6 +1253,7 @@ function renderMaster(){
       (unassigned ? '<span class="unassigned-flag">未分配</span>' : '') +
       (rem.show ? '<div class="dot" data-dot-idx="' + idx + '" title=""></div>' : '') +
       (track.show ? '<button class="track-badge" data-track-idx="' + idx + '" title="寄样已 ' + track.hours + ' 小时，请返回单号">返回单号</button>' : '') +
+      (fu.show ? '<button class="followup-badge" data-follow-idx="' + idx + '" title="' + esc(fu.text) + '">待跟进</button>' : '') +
       (recv.show ? '<button class="recv-badge" data-recv-idx="' + idx + '" title="">已收样</button>' : '');
     box.appendChild(card);
   });
@@ -1253,6 +1318,7 @@ function renderCategory(cat){
     const rem = getReminder(item);
     const recv = getReceiveReminder(item);
     const track = getTrackingReminder(item);
+    const fu = getFollowUpReminder(item);
     const card = document.createElement("div");
     card.className = "card " + statusClass(item.status);
     card.setAttribute("tabindex", "0");
@@ -1263,6 +1329,7 @@ function renderCategory(cat){
       '<div class="cfield">' + esc(item.field || "待补充") + '</div>' +
       (rem.show ? '<div class="dot" data-dot-idx="' + idx + '" title=""></div>' : '') +
       (track.show ? '<button class="track-badge" data-track-idx="' + idx + '" title="寄样已 ' + track.hours + ' 小时，请返回单号">返回单号</button>' : '') +
+      (fu.show ? '<button class="followup-badge" data-follow-idx="' + idx + '" title="' + esc(fu.text) + '">待跟进</button>' : '') +
       (recv.show ? '<button class="recv-badge" data-recv-idx="' + idx + '" title="">已收样</button>' : '');
     holder.appendChild(card);
   });
@@ -1449,6 +1516,8 @@ function openMemo(idx){
   renderMemoPlatforms();
   memoOpenSample = item.sampleDate || "";
   $("memoSample").value = memoOpenSample;
+  $("memoFollowDate").value = item.memo.followUpDate || "";
+  $("memoFollowText").value = item.memo.followUpText || "";
   $("memoSituation").value = combinedMemoText(item.memo);
   $("mask").classList.add("on");
 }
@@ -1478,6 +1547,10 @@ function saveMemo(){
   }
   item.sampleDate = nextSample;
   memoOpenSample = nextSample;
+  const nextFollow = $("memoFollowDate").value || "";
+  if (nextFollow !== (item.memo.followUpDate || "")) item.memo.followUpDone = false;
+  item.memo.followUpDate = nextFollow;
+  item.memo.followUpText = $("memoFollowText").value.trim();
   item.memo.situation = $("memoSituation").value.trim() || "待补充";
   item.memo.cooperationTime = "待补充";
   item.memo.book = "待补充";
@@ -2292,6 +2365,8 @@ function bindEvents(){
   });
   $("masterRows").addEventListener("click", function(e){
     if (isClickSuppressed()) return;
+    const fv = e.target.closest("[data-follow-idx]");
+    if (fv){ confirmFollowUp(parseInt(fv.getAttribute("data-follow-idx"), 10)); return; }
     const tv = e.target.closest("[data-track-idx]");
     if (tv){ confirmTracking(parseInt(tv.getAttribute("data-track-idx"), 10)); return; }
     const rv = e.target.closest("[data-recv-idx]");
@@ -2325,6 +2400,8 @@ function bindEvents(){
 
   $("board").addEventListener("click", function(e){
     if (isClickSuppressed()) return;
+    const fv = e.target.closest("[data-follow-idx]");
+    if (fv){ confirmFollowUp(parseInt(fv.getAttribute("data-follow-idx"), 10)); return; }
     const tv = e.target.closest("[data-track-idx]");
     if (tv){ confirmTracking(parseInt(tv.getAttribute("data-track-idx"), 10)); return; }
     const rv = e.target.closest("[data-recv-idx]");
@@ -2342,6 +2419,7 @@ function bindEvents(){
   });
   $("board").addEventListener("keydown", function(e){
     if (e.key !== "Enter" && e.key !== " ") return;
+    if (e.target.closest("[data-follow-idx]")) return;
     if (e.target.closest("[data-track-idx]")) return;
     if (e.target.closest("[data-recv-idx]")) return;
     const c = e.target.closest("[data-card-idx]");
@@ -2349,6 +2427,13 @@ function bindEvents(){
   });
 
   $("board").addEventListener("mouseover", function(e){
+    const fv = e.target.closest("[data-follow-idx]");
+    if (fv){
+      const item = state.data[parseInt(fv.getAttribute("data-follow-idx"), 10)];
+      const fu = getFollowUpReminder(item);
+      showTip('<b>跟进提醒</b><br>' + esc(fu.text) + '<br>' + (fu.days > 0 ? '已到期 ' + fu.days + ' 天' : '今天到期') + '，点击确认已跟进', e.clientX, e.clientY);
+      return;
+    }
     const tv = e.target.closest("[data-track-idx]");
     if (tv){
       const item = state.data[parseInt(tv.getAttribute("data-track-idx"), 10)];
@@ -2378,6 +2463,8 @@ function bindEvents(){
       if (rem.text) html += '<br>' + (rem.show ? '<span class="warn">' + esc(rem.text) + '</span>' : esc(rem.text));
       const tr = getTrackingReminder(item);
       if (tr.show) html += '<br><span class="warn">寄样已 ' + tr.hours + ' 小时，请返回快递单号</span>';
+      const fu = getFollowUpReminder(item);
+      if (fu.scheduled && !fu.show) html += '<br>已设提醒：' + esc(item.memo.followUpDate) + ' · ' + esc(fu.text);
       html += '<br><span style="opacity:.75">右键 / 长按编辑</span>';
       showTip(html, e.clientX, e.clientY);
     }
@@ -2398,6 +2485,13 @@ function bindEvents(){
   });
 
   $("masterRows").addEventListener("mouseover", function(e){
+    const fv = e.target.closest("[data-follow-idx]");
+    if (fv){
+      const item = state.data[parseInt(fv.getAttribute("data-follow-idx"), 10)];
+      const fu = getFollowUpReminder(item);
+      showTip('<b>跟进提醒</b><br>' + esc(fu.text) + '<br>' + (fu.days > 0 ? '已到期 ' + fu.days + ' 天' : '今天到期') + '，点击确认已跟进', e.clientX, e.clientY);
+      return;
+    }
     const tv = e.target.closest("[data-track-idx]");
     if (tv){
       const item = state.data[parseInt(tv.getAttribute("data-track-idx"), 10)];
@@ -2420,6 +2514,8 @@ function bindEvents(){
       if (rem.text) html += '<br>' + (rem.show ? '<span class="warn">' + esc(rem.text) + '</span>' : esc(rem.text));
       const tr = getTrackingReminder(item);
       if (tr.show) html += '<br><span class="warn">寄样已 ' + tr.hours + ' 小时，请返回快递单号</span>';
+      const fu = getFollowUpReminder(item);
+      if (fu.scheduled && !fu.show) html += '<br>已设提醒：' + esc(item.memo.followUpDate) + ' · ' + esc(fu.text);
       html += '<br><span style="opacity:.75">右键 / 长按编辑</span>';
       showTip(html, e.clientX, e.clientY);
     }
