@@ -125,6 +125,18 @@ label{display:block;font-size:12px;color:var(--muted);margin:0 0 4px}
 .followup-badge:hover{background:#e9dbf3}
 .followup-btn{background:#f3eaf8;border-color:#dcccef;color:#8b6bab}
 .followup-btn:hover{background:#e9dbf3}
+.coop-mini{font-size:10px;color:var(--brand-deep);opacity:.78;line-height:1.2}
+.coop-list{display:flex;flex-direction:column;gap:6px;max-height:150px;overflow:auto;padding-right:2px}
+.coop-item{display:flex;align-items:flex-start;gap:6px;border:1px solid var(--line);border-radius:10px;
+  padding:6px 8px;background:#faf7fb;font-size:12px}
+.coop-item .coop-date{flex:none;font-weight:600;color:var(--brand-deep);white-space:nowrap}
+.coop-item .coop-txt{flex:1;min-width:0;word-break:break-word;line-height:1.4}
+.coop-item .coop-ops{flex:none;display:flex;gap:4px}
+.coop-item .coop-ops button{min-height:24px;padding:1px 7px;font-size:11px;border-radius:6px;box-shadow:none}
+.coop-empty{font-size:12px;color:var(--muted);padding:4px 2px}
+.coop-edit{border:1px dashed var(--brand);border-radius:10px;padding:8px;margin-top:6px;background:#fdfaff}
+.coop-edit textarea{min-height:56px;margin-top:6px}
+.coop-edit-foot{display:flex;justify-content:flex-end;gap:6px;margin-top:6px}
 .empty{color:var(--muted);font-size:13px;padding:18px 4px;text-align:center;border:1px dashed var(--line);border-radius:12px}
 .rows{display:flex;flex-direction:column;gap:8px;max-height:420px;overflow:auto;padding-right:4px}
 .rows::-webkit-scrollbar,.cards::-webkit-scrollbar,.cat-list::-webkit-scrollbar{width:8px;height:8px}
@@ -341,7 +353,7 @@ code{background:var(--panel-soft);border-radius:5px;padding:1px 5px;font-size:12
   <div class="panel-head"><div><h2>去重对比预览</h2>
     <div class="muted small" id="dedupSummary"></div></div>
     <button id="btnDedupClose" aria-label="关闭">关闭</button></div>
-  <div class="dedup-tip">今日导入的重复组排在前面。同名条目默认勾选；姓名主体相同（如“彭美春20年资深心理咨询师 / 彭美春心理咨询师”）或名字相近的条目默认不勾选，需要你手动勾选才会合并。保留规则：信息更多的一条优先；信息一样时保留更早导入的一条。</div>
+  <div class="dedup-tip">今日导入的重复组排在前面。同名、以及词序不同但字符完全相同的条目默认勾选；姓名主体相同（如“彭美春20年资深心理咨询师 / 彭美春心理咨询师”）或名字相近的条目默认不勾选，需要你手动勾选才会合并。保留规则：信息更多的一条优先；信息一样时保留更早导入的一条。</div>
   <div id="dedupList"></div>
   <div class="modal-foot">
     <button id="btnDedupKeepAll">都保留</button>
@@ -418,7 +430,25 @@ code{background:var(--panel-soft);border-radius:5px;padding:1px 5px;font-size:12
       </div></div>
     <div class="field"><label for="memoSituation">合作情况</label>
       <textarea id="memoSituation" placeholder="可记录合作时间、合作书目、沟通情况（需人工录入）"></textarea></div>
-    <div class="modal-foot"><button id="btnCancel">取消</button><button id="btnSaveMemo" class="primary">保存</button></div>
+    <div class="field"><label>合作流水 <span id="coopSummary" class="muted small"></span></label>
+      <div class="coop-list" id="coopList"></div>
+      <div class="coop-edit" id="coopEdit" hidden>
+        <div class="follow-row">
+          <input type="date" id="coopEditDate" title="寄样日期">
+          <input type="text" id="coopEditBook" placeholder="合作书目（可留空）">
+        </div>
+        <textarea id="coopEditText" placeholder="本次合作情况"></textarea>
+        <div class="coop-edit-foot">
+          <button type="button" id="btnCoopEditCancel" class="btn-weak">取消</button>
+          <button type="button" id="btnCoopEditSave" class="primary">保存流水</button>
+        </div>
+      </div>
+      <button type="button" id="btnAddCoop" class="btn-weak" style="margin-top:6px">+ 补记一次合作</button>
+    </div>
+    <div class="modal-foot">
+      <button id="btnMemoDelete" class="danger" style="margin-right:auto">删除达人</button>
+      <button id="btnCancel">取消</button><button id="btnSaveMemo" class="primary">保存</button>
+    </div>
   </div>
 </div>
 
@@ -622,6 +652,67 @@ function reminderSignature(){
   }).join("|");
 }
 
+/* ============ 合作流水（每次寄样算一次） ============ */
+function newLogId(){
+  return "log_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7);
+}
+function normalizeCoopLog(l){
+  if (!l || typeof l !== "object") return null;
+  const date = typeof l.date === "string" ? l.date.trim() : "";
+  const book = typeof l.book === "string" ? l.book.trim() : "";
+  const situation = typeof l.situation === "string" ? l.situation.trim() : "";
+  if (!date && !book && !situation) return null;
+  return { id: l.id || newLogId(), date: date, book: book, situation: situation,
+    createdAt: l.createdAt || "" };
+}
+/* 旧数据升级：已有真实寄样日期但没有流水时，按该日期补一条初始流水，
+   让累计次数从 1 起算，不凭空编造没有寄样日期的条目。 */
+function migrateCoopLogs(o, memo){
+  const sd = o && o.sampleDate ? String(o.sampleDate).trim() : "";
+  if (!sd || sampleDateMs(sd) === null) return [];
+  const text = [memo.book, memo.situation, memo.cooperationTime]
+    .filter(v => v && v !== "待补充").map(String).join("\n");
+  return [{
+    id: "log_legacy_" + String((o && o.id) || "").replace(/[^\w-]/g, ""),
+    date: sd,
+    book: "",
+    situation: text,
+    createdAt: ""
+  }];
+}
+function coopLogs(item){
+  if (!item || !item.memo || !Array.isArray(item.memo.coopLogs)) return [];
+  return item.memo.coopLogs;
+}
+function coopCount(item){ return coopLogs(item).length; }
+function sortedCoopLogs(item){
+  return coopLogs(item).slice().sort((a, b) =>
+    String(b.date || "").localeCompare(String(a.date || "")) ||
+    String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+}
+function lastCoopLog(item){
+  const list = sortedCoopLogs(item);
+  return list.length ? list[0] : null;
+}
+function coopText(l){
+  if (!l) return "";
+  const parts = [];
+  if (l.book && l.book !== "待补充") parts.push("《" + l.book + "》");
+  if (l.situation && l.situation !== "待补充") parts.push(l.situation);
+  return parts.join(" · ");
+}
+function appendCoopLog(item, date, book, situation){
+  if (!item.memo || typeof item.memo !== "object") item.memo = {};
+  if (!Array.isArray(item.memo.coopLogs)) item.memo.coopLogs = [];
+  item.memo.coopLogs.push({
+    id: newLogId(),
+    date: date || "",
+    book: book || "",
+    situation: situation || "",
+    createdAt: new Date().toISOString()
+  });
+}
+
 /* ============ 数据归一化 ============ */
 function normalizeItem(raw, idx){
   const o = raw && typeof raw === "object" ? raw : {};
@@ -664,7 +755,10 @@ function normalizeItem(raw, idx){
       followUpDone: memo.followUpDone === true,
       importBatch: memo.importBatch || "",
       importDate: memo.importDate || "",
-      importSeq: Number(memo.importSeq) || 0
+      importSeq: Number(memo.importSeq) || 0,
+      coopLogs: Array.isArray(memo.coopLogs)
+        ? memo.coopLogs.map(normalizeCoopLog).filter(Boolean)
+        : migrateCoopLogs(o, memo)
     }
   };
 }
@@ -959,7 +1053,7 @@ async function deleteItem(idx){
   const ok = await askConfirm({
     key: "item",
     title: "删除达人",
-    message: "确定删除「" + item.id + "」吗？\n该条目会从总名单和云端同步删除，不可恢复。",
+    message: "确定删除「" + (acct(item) || item.id) + "」吗？\n该条目会从总名单和云端同步删除，不可恢复。",
     okText: "确认删除"
   });
   if (!ok) return;
@@ -1044,6 +1138,15 @@ function mergeItem(keep, drop){
   if ((!keep.platforms || keep.platforms[0] === "待补充") && drop.platforms && drop.platforms[0] !== "待补充") keep.platforms = drop.platforms.slice();
   if ((!keep.category || state.cats.indexOf(keep.category) < 0) && state.cats.indexOf(drop.category) >= 0) keep.category = drop.category;
   if (!keep.sampleDate && drop.sampleDate) keep.sampleDate = drop.sampleDate;
+  // 去重合并时保留两边的合作流水，按日期+内容去重
+  const dl = coopLogs(drop);
+  if (dl.length){
+    if (!Array.isArray(kr.coopLogs)) kr.coopLogs = [];
+    dl.forEach(l => {
+      const exists = kr.coopLogs.some(x => x.date === l.date && x.book === l.book && x.situation === l.situation);
+      if (!exists) kr.coopLogs.push(normalizeCoopLog(l));
+    });
+  }
 }
 function findDuplicateGroups(){
   const groups = {};
@@ -1125,6 +1228,26 @@ function buildDedupGroups(){
       }
     }
   });
+  /* 词序颠倒：字符完全一致，只是顺序/分隔符不同 */
+  const sigMap = {};
+  state.data.forEach((it, i) => {
+    const s = plainName(acct(it));
+    if (s.length < 6) return;
+    (sigMap[charSig(s)] = sigMap[charSig(s)] || []).push(i);
+  });
+  Object.keys(sigMap).forEach(k => {
+    const arr = sigMap[k];
+    for (let a = 0; a < arr.length; a++){
+      for (let b = a + 1; b < arr.length; b++){
+        const i = arr[a], j = arr[b];
+        if (plainName(acct(state.data[i])) === plainName(acct(state.data[j]))) continue;
+        const pk = i + "-" + j;
+        if (seen.has(pk)) continue;
+        seen.add(pk);
+        out.push({ idxs:[i, j], exact:false, method:"order", score:90, keepIdx:chooseKeepIndices([i, j]), today:isTodayImport(state.data[i]) || isTodayImport(state.data[j]) });
+      }
+    }
+  });
   const bucket = {};
   state.data.forEach((it, i) => {
     const n = normStr(acct(it) || "");
@@ -1161,7 +1284,7 @@ function dedupRowHtml(it, i, g, gi){
   const isKeep = i === g.keepIdx;
   const date = isTodayImport(it) ? "今日导入" : (it.memo && it.memo.importDate ? esc(it.memo.importDate) : "较早导入");
   return '<div class="dedup-row' + (isKeep ? " keep" : "") + '">' +
-    '<label><input type="checkbox" class="dedup-check" data-g="' + gi + '"' + (g.exact ? " checked" : "") + '>' +
+    '<label><input type="checkbox" class="dedup-check" data-g="' + gi + '"' + ((g.exact || g.method === "order") ? " checked" : "") + '>' +
       (isKeep ? '<span class="keep-tag">建议保留</span>' : '<span class="drop-tag">可合并</span>') + '</label>' +
     '<div><div class="dedup-info">' + esc(acct(it) || it.id) + ' ｜ ' + esc(it.field || "待补充") + ' ｜ ' + esc(it.category || "未归类") + ' ｜ ' + esc(it.status || "待补充") + '</div>' +
     '<div class="dedup-meta">信息分 ' + infoScore(it) + ' ｜ ' + date + '</div></div></div>';
@@ -1177,7 +1300,7 @@ function openDedupPreview(){
     '<div class="dedup-item">' +
       '<div class="dedup-head">' +
         (g.today ? '<span class="today-tag">今日导入</span>' : '') +
-        '<span>' + (g.method === "exact" ? "同名" : (g.method === "core" ? "姓名主体相同" : "相似 " + g.score + "%")) + '</span>' +
+        '<span>' + (g.method === "exact" ? "同名" : (g.method === "core" ? "姓名主体相同" : (g.method === "order" ? "词序不同但同一组名字" : "相似 " + g.score + "%"))) + '</span>' +
       '</div>' +
       g.idxs.map(i => dedupRowHtml(state.data[i], i, g, gi)).join("") +
     '</div>'
@@ -1250,6 +1373,7 @@ function renderMaster(){
       '<div class="midx">' + (idx + 1) + '</div>' +
       '<div class="cplat">' + esc(acct(item) || item.id || "待补充") + '</div>' +
       '<div class="cfield">' + esc(item.field || "待补充") + '</div>' +
+      (coopCount(item) ? '<span class="coop-mini">合作 ' + coopCount(item) + ' 次</span>' : '') +
       (unassigned ? '<span class="unassigned-flag">未分配</span>' : '') +
       (rem.show ? '<div class="dot" data-dot-idx="' + idx + '" title=""></div>' : '') +
       (track.show ? '<button class="track-badge" data-track-idx="' + idx + '" title="寄样已 ' + track.hours + ' 小时，请返回单号">返回单号</button>' : '') +
@@ -1327,6 +1451,7 @@ function renderCategory(cat){
     card.innerHTML =
       '<div class="cplat">' + esc(acct(item) || "待补充") + '</div>' +
       '<div class="cfield">' + esc(item.field || "待补充") + '</div>' +
+      (coopCount(item) ? '<span class="coop-mini">合作 ' + coopCount(item) + ' 次</span>' : '') +
       (rem.show ? '<div class="dot" data-dot-idx="' + idx + '" title=""></div>' : '') +
       (track.show ? '<button class="track-badge" data-track-idx="' + idx + '" title="寄样已 ' + track.hours + ' 小时，请返回单号">返回单号</button>' : '') +
       (fu.show ? '<button class="followup-badge" data-follow-idx="' + idx + '" title="' + esc(fu.text) + '">待跟进</button>' : '') +
@@ -1501,6 +1626,78 @@ function combinedMemoText(m){
   values.forEach(v => { if (v && v !== "待补充") parts.push(String(v)); });
   return parts.join("\n");
 }
+let coopEditingId = null;
+function renderCoopLogs(){
+  const item = state.data[state.selectedId];
+  const box = $("coopList");
+  if (!box || !item) return;
+  const logs = sortedCoopLogs(item);
+  const last = logs[0];
+  $("coopSummary").textContent = logs.length
+    ? "累计 " + logs.length + " 次" + (last && last.date ? " ｜ 上次 " + last.date : "")
+    : "累计 0 次";
+  if (!logs.length){
+    box.innerHTML = '<div class="coop-empty">暂无合作流水；修改寄样日期保存后自动记一次，也可点下方补记。</div>';
+    return;
+  }
+  box.innerHTML = logs.map(l =>
+    '<div class="coop-item">' +
+      '<span class="coop-date">' + esc(l.date || "未填日期") + '</span>' +
+      '<span class="coop-txt">' + esc(coopText(l) || "（无情况说明）") + '</span>' +
+      '<span class="coop-ops">' +
+        '<button type="button" data-coop-edit="' + esc(l.id) + '">改</button>' +
+        '<button type="button" data-coop-del="' + esc(l.id) + '" class="danger">删</button>' +
+      '</span>' +
+    '</div>'
+  ).join("");
+}
+function openCoopEdit(id){
+  const item = state.data[state.selectedId];
+  if (!item) return;
+  const log = id ? coopLogs(item).find(l => l.id === id) : null;
+  coopEditingId = log ? log.id : "";
+  $("coopEditDate").value = log ? (log.date || "") : (item.sampleDate || todayKey());
+  $("coopEditBook").value = log ? (log.book || "") : "";
+  $("coopEditText").value = log ? (log.situation || "") : "";
+  $("coopEdit").hidden = false;
+}
+function closeCoopEdit(){ $("coopEdit").hidden = true; coopEditingId = null; }
+function saveCoopEdit(){
+  const item = state.data[state.selectedId];
+  if (!item) return;
+  const date = $("coopEditDate").value || "";
+  const book = $("coopEditBook").value.trim();
+  const situation = $("coopEditText").value.trim();
+  if (!date && !book && !situation){ alert("请填写寄样日期、书目或合作情况"); return; }
+  if (!item.memo || typeof item.memo !== "object") item.memo = {};
+  if (!Array.isArray(item.memo.coopLogs)) item.memo.coopLogs = [];
+  if (coopEditingId){
+    const log = item.memo.coopLogs.find(l => l.id === coopEditingId);
+    if (log){ log.date = date; log.book = book; log.situation = situation; }
+  } else {
+    appendCoopLog(item, date, book, situation);
+  }
+  closeCoopEdit();
+  renderCoopLogs();
+  persist();
+}
+async function deleteCoopLog(id){
+  const item = state.data[state.selectedId];
+  if (!item) return;
+  const log = coopLogs(item).find(l => l.id === id);
+  if (!log) return;
+  const ok = await askConfirm({
+    key: "coopLogDelete",
+    title: "删除合作流水",
+    message: "确定删除 " + (log.date || "未填日期") + " 这条合作记录吗？\n累计次数会相应减 1，并同步到另一台设备。",
+    okText: "确认删除"
+  });
+  if (!ok) return;
+  item.memo.coopLogs = coopLogs(item).filter(l => l.id !== id);
+  if (coopEditingId === id) closeCoopEdit();
+  renderCoopLogs();
+  persist();
+}
 function openMemo(idx){
   const item = state.data[idx];
   if (!item) return;
@@ -1519,6 +1716,8 @@ function openMemo(idx){
   $("memoFollowDate").value = item.memo.followUpDate || "";
   $("memoFollowText").value = item.memo.followUpText || "";
   $("memoSituation").value = combinedMemoText(item.memo);
+  closeCoopEdit();
+  renderCoopLogs();
   $("mask").classList.add("on");
 }
 function closeMemo(){ $("mask").classList.remove("on"); state.selectedId = null; }
@@ -1544,6 +1743,12 @@ function saveMemo(){
     item.memo.sampleMarkedAt = nextSample ? new Date().toISOString() : "";
     item.memo.receivedConfirmed = false;
     item.memo.trackingConfirmed = false;
+    // 计数口径：每次寄样算一次。寄样日期变更即自动追加一条合作流水
+    const curSituation = $("memoSituation").value.trim();
+    if (nextSample && sampleDateMs(nextSample) !== null){
+      const dup = coopLogs(item).some(l => l.date === nextSample && (l.situation || "") === curSituation);
+      if (!dup) appendCoopLog(item, nextSample, "", curSituation);
+    }
   }
   item.sampleDate = nextSample;
   memoOpenSample = nextSample;
@@ -1672,6 +1877,15 @@ function nameCore(v){
   });
   return head.slice(0, Math.min(cut, 4));
 }
+/* 词序颠倒识别：去掉分隔符后字符完全一致，视为同一组名字。
+   例：情智研习咨询室和榴莲有什么关系 / 和榴莲有什么关系/情智研习咨询室 */
+function plainName(v){ return normStr(v).replace(/[\/、,，|\s]/g, ""); }
+function charSig(v){ return plainName(v).split("").sort().join(""); }
+function sameCharSet(a, b){
+  const sa = plainName(a), sb = plainName(b);
+  if (sa.length < 6 || sb.length < 6 || sa === sb) return false;
+  return charSig(a) === charSig(b);
+}
 function strSim(a, b){
   a = normStr(a); b = normStr(b);
   if (!a || !b) return 0;
@@ -1701,6 +1915,7 @@ function dupScore(n, o){
     else {
       const ca = nameCore(na), co = nameCore(oa);
       if (ca.length >= 2 && ca === co) s += 60;
+      else if (sameCharSet(na, oa)) s += 65;
     }
   }
   const np = platsOf(n), op = platsOf(o);
@@ -2460,6 +2675,9 @@ function bindEvents(){
       const item = state.data[parseInt(card.getAttribute("data-card-idx"), 10)];
       const rem = getReminder(item);
       let html = '<b>' + esc(acct(item) || item.id) + '</b><br>领域：' + esc(item.field || "待补充") + '<br>平台：' + esc(plats(item));
+      const lastLog = lastCoopLog(item);
+      if (lastLog) html += '<br>累计合作：' + coopCount(item) + ' 次<br>上次合作：' + esc(lastLog.date || "未填日期") +
+        (coopText(lastLog) ? ' · ' + esc(coopText(lastLog).slice(0, 50)) : '');
       if (rem.text) html += '<br>' + (rem.show ? '<span class="warn">' + esc(rem.text) + '</span>' : esc(rem.text));
       const tr = getTrackingReminder(item);
       if (tr.show) html += '<br><span class="warn">寄样已 ' + tr.hours + ' 小时，请返回快递单号</span>';
@@ -2511,6 +2729,9 @@ function bindEvents(){
       const item = state.data[parseInt(card.getAttribute("data-mcard-idx"), 10)];
       const rem = getReminder(item);
       let html = '<b>' + esc(acct(item) || item.id) + '</b><br>领域：' + esc(item.field || "待补充") + '<br>平台：' + esc(plats(item));
+      const lastLog = lastCoopLog(item);
+      if (lastLog) html += '<br>累计合作：' + coopCount(item) + ' 次<br>上次合作：' + esc(lastLog.date || "未填日期") +
+        (coopText(lastLog) ? ' · ' + esc(coopText(lastLog).slice(0, 50)) : '');
       if (rem.text) html += '<br>' + (rem.show ? '<span class="warn">' + esc(rem.text) + '</span>' : esc(rem.text));
       const tr = getTrackingReminder(item);
       if (tr.show) html += '<br><span class="warn">寄样已 ' + tr.hours + ' 小时，请返回快递单号</span>';
@@ -2544,6 +2765,21 @@ function bindEvents(){
   $("btnClose").addEventListener("click", closeMemo);
   $("btnCancel").addEventListener("click", closeMemo);
   $("btnSaveMemo").addEventListener("click", saveMemo);
+  $("btnAddCoop").addEventListener("click", function(){ openCoopEdit(""); });
+  $("btnCoopEditCancel").addEventListener("click", closeCoopEdit);
+  $("btnCoopEditSave").addEventListener("click", saveCoopEdit);
+  $("coopList").addEventListener("click", function(e){
+    const ed = e.target.closest("[data-coop-edit]");
+    if (ed){ openCoopEdit(ed.getAttribute("data-coop-edit")); return; }
+    const dl = e.target.closest("[data-coop-del]");
+    if (dl) deleteCoopLog(dl.getAttribute("data-coop-del"));
+  });
+  $("btnMemoDelete").addEventListener("click", function(){
+    const idx = state.selectedId;
+    if (idx === null || !state.data[idx]) return;
+    closeMemo();
+    deleteItem(idx);
+  });
   $("mask").addEventListener("click", function(e){ if (e.target === $("mask")) closeMemo(); });
   document.addEventListener("keydown", function(e){ if (e.key === "Escape"){ closeMemo(); hideTip(); } });
   document.addEventListener("visibilitychange", function(){ if (!document.hidden) pull(); });
